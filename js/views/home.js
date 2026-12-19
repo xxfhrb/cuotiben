@@ -124,8 +124,15 @@
         '<span class="quick-title">拍照 / 图片录题</span>' +
         '<span class="quick-desc">上传题目照片，AI 识别并预填</span>' +
         '</a>' +
-        '<a class="quick-card" href="#/editor">' +
+        '<a class="quick-card" href="#/batch">' +
         '<span class="quick-icon quick-icon-blue">' +
+        ui.icon('image', 22) +
+        '</span>' +
+        '<span class="quick-title">整卷框选录入</span>' +
+        '<span class="quick-desc">拍整张卷子，框选批量生成错题</span>' +
+        '</a>' +
+        '<a class="quick-card" href="#/editor">' +
+        '<span class="quick-icon quick-icon-green">' +
         ui.icon('pen', 22) +
         '</span>' +
         '<span class="quick-title">手动录入</span>' +

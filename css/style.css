@@ -1133,7 +1133,7 @@ button {
 
 .quick-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   margin-top: 16px;
 }
@@ -2540,10 +2540,17 @@ button {
   white-space: pre-wrap;
 }
 
-.sheet-q-img-note {
-  margin: 4px 0 0 26px;
-  font-size: 11.5px;
-  color: #9CA3AF;
+.sheet-q-img {
+  margin: 6px 0 2px 26px;
+}
+
+.sheet-q-img img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border: 1px solid #E5E7EB;
+  border-radius: 4px;
+  object-fit: contain;
 }
 
 .sheet-q-blanks {
@@ -3682,6 +3689,7 @@ button {
   }
 
   .quick-grid {
+    grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
 
@@ -3854,6 +3862,222 @@ button {
 }
 
 /* ==========================================================================
+   整卷框选录入
+   ========================================================================== */
+
+.batch-card {
+  padding: 16px;
+}
+
+.batch-stage-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--soft, #F3F6FB);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted, #5B6474);
+}
+
+.batch-stage-hint .ic {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.batch-canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #E9EDF3;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+.batch-canvas img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.batch-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.batch-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--primary, #2F5D9E);
+  background: rgba(47, 93, 158, 0.12);
+  border-radius: 3px;
+}
+
+.batch-box.is-draft {
+  border-style: dashed;
+  border-color: var(--warm, #D2553B);
+  background: rgba(210, 85, 59, 0.12);
+}
+
+.batch-box-no {
+  position: absolute;
+  top: -11px;
+  left: -11px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--primary, #2F5D9E);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.batch-box.is-draft .batch-box-no {
+  background: var(--warm, #D2553B);
+}
+
+.batch-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.batch-count {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted, #5B6474);
+}
+
+.batch-count b {
+  color: var(--primary, #2F5D9E);
+  font-size: 15px;
+}
+
+.batch-size {
+  margin-left: 8px;
+  color: #9CA3AF;
+  font-size: 12px;
+}
+
+.batch-actions {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, #E8E6E0);
+}
+
+.batch-actions .btn + .btn {
+  margin-top: 8px;
+}
+
+.batch-tip {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: #9CA3AF;
+}
+
+.batch-progress {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--line, #E8E6E0);
+  overflow: hidden;
+}
+
+.batch-progress-fill {
+  height: 100%;
+  background: var(--primary, #2F5D9E);
+  transition: width 0.25s ease;
+}
+
+.batch-result {
+  margin-top: 16px;
+  padding: 16px;
+}
+
+.batch-result-sum {
+  margin: 6px 0 12px;
+  font-size: 14px;
+  color: var(--muted, #5B6474);
+}
+
+.batch-result-sum b {
+  color: var(--green, #2F7D52);
+  font-size: 17px;
+}
+
+.batch-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-result-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--line, #E8E6E0);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.batch-result-item img {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #F3F4F6;
+}
+
+.batch-result-item span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.batch-result-item b {
+  font-size: 13px;
+}
+
+.batch-result-item small {
+  font-size: 12px;
+  color: var(--muted, #5B6474);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-result-item .ic {
+  color: #9CA3AF;
+  flex-shrink: 0;
+}
+
+.batch-result-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* ==========================================================================
    打印样式（组卷预览页）
    ========================================================================== */
 
@@ -3899,6 +4123,11 @@ button {
   .sheet-ans-item {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .sheet-q-img img {
+    max-height: 70mm;
+    max-width: 100%;
   }
 
   .sheet-answers {

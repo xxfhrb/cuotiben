@@ -79,7 +79,9 @@
               item.options.map((opt) => '<p class="sheet-q-option">' + e(opt) + '</p>').join('') +
               '</div>'
             : '') +
-          (item.hasImage ? '<p class="sheet-q-img-note">（本题含图，打印版请参看原错题图片）</p>' : '') +
+          (item.hasImage && item.image
+            ? '<div class="sheet-q-img"><img src="' + e(item.image) + '" alt="原题插图"></div>'
+            : '') +
           (lines ? '<div class="sheet-q-blanks">' + blanks + '</div>' : '') +
           '</div>'
         )

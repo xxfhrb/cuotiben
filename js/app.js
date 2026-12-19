@@ -5,7 +5,8 @@
     mistakeFilter: null,
     editorDraft: null,
     editorCache: null,
-    runSession: null
+    runSession: null,
+    batchQueue: null   // 整卷框选逐框手动录入队列 { image, boxes, total, done }
   }
 
   const NAV_MAP = {
@@ -14,6 +15,7 @@
     detail: 'mistakes',
     editor: 'mistakes',
     capture: 'mistakes',
+    batch: 'mistakes',
     practice: 'practice',
     run: 'practice',
     paper: 'paper',
@@ -29,6 +31,7 @@
     detail: '错题详情 · 知错本',
     editor: '录入错题 · 知错本',
     capture: '拍照录题 · 知错本',
+    batch: '整卷框选录入 · 知错本',
     practice: '随机组题 · 知错本',
     run: '错题练习 · 知错本',
     paper: '组卷打印 · 知错本',

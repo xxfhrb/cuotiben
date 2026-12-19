@@ -73,9 +73,12 @@
         f.suggestion = draft.suggestion || ''
         f.image = draft.image || ''
         this.source = draft.source || 'photo'
-        this.draftNote = draft.stem
-          ? '已由 AI 预填，请核对题干、答案与解析后保存。'
-          : '图片已就绪，可手动填写题干，或填写题干后点「AI 帮我解析」。'
+        const bi = draft.batchInfo
+        this.draftNote = bi
+          ? '整卷框选第 ' + bi.done + ' / ' + bi.total + ' 题：图片已就位，填好保存后会自动进入下一框。'
+          : (draft.stem
+            ? '已由 AI 预填，请核对题干、答案与解析后保存。'
+            : '图片已就绪，可手动填写题干，或填写题干后点「AI 帮我解析」。')
         return
       }
 
@@ -381,8 +384,23 @@
         } else {
           const created = repo.addMistake(payload)
           this.skipStash = true
-          ui.toast('已收入错题库')
-          CTB.app.navigate('/detail/' + created.id, { replace: true })
+          const q = CTB.app.state.batchQueue
+          if (q && q.boxes && q.boxes.length) {
+            // 整卷逐框录入：还有下一框，裁剪后继续
+            const nextBox = q.boxes.shift()
+            const cropped = await ui.cropBox(q.image, nextBox, { maxSide: 1280, quality: 0.72 })
+            q.done += 1
+            const batchInfo = { done: q.done, total: q.total }
+            CTB.app.state.editorDraft = { image: cropped, source: 'photo', batchInfo }
+            if (!q.boxes.length) CTB.app.state.batchQueue = null
+            ui.toast('已录入第 ' + (q.done - 1) + ' 题，继续下一框')
+            // 当前 hash 已是 #/editor，直接重渲染以消费新的草稿
+            CTB.app.render()
+          } else {
+            CTB.app.state.batchQueue = null
+            ui.toast('已收入错题库')
+            CTB.app.navigate('/detail/' + created.id, { replace: true })
+          }
         }
       } catch (error) {
         if (!this.alive) return

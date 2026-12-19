@@ -219,6 +219,50 @@
     })
   }
 
+  // 从整图中按归一化矩形裁剪出一块区域，返回压缩后的 JPEG data URL
+  // box: { x, y, w, h } 均为 0~1 的相对比例（左上角为原点）
+  function cropBox(dataUrl, box, options) {
+    const opt = options || {}
+    return new Promise((resolve, reject) => {
+      if (!dataUrl) {
+        reject(new Error('没有可裁剪的图片'))
+        return
+      }
+      const b = box || {}
+      if (!(b.w > 0.02) || !(b.h > 0.02)) {
+        reject(new Error('框选区域太小，请重新框选'))
+        return
+      }
+      const img = new Image()
+      img.onerror = () => reject(new Error('图片解析失败，请重新上传'))
+      img.onload = () => {
+        try {
+          const rawW = img.naturalWidth || img.width
+          const rawH = img.naturalHeight || img.height
+          const sx = Math.max(0, Math.round((b.x || 0) * rawW))
+          const sy = Math.max(0, Math.round((b.y || 0) * rawH))
+          const sw = Math.min(rawW - sx, Math.max(1, Math.round(b.w * rawW)))
+          const sh = Math.min(rawH - sy, Math.max(1, Math.round(b.h * rawH)))
+          const limit = opt.maxSide || 1280
+          const scale = Math.min(1, limit / Math.max(sw, sh))
+          const w = Math.max(1, Math.round(sw * scale))
+          const h = Math.max(1, Math.round(sh * scale))
+          const canvas = document.createElement('canvas')
+          canvas.width = w
+          canvas.height = h
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, w, h)
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h)
+          resolve(canvas.toDataURL('image/jpeg', opt.quality || 0.72))
+        } catch (error) {
+          reject(new Error('裁剪失败，请重新框选'))
+        }
+      }
+      img.src = dataUrl
+    })
+  }
+
   function createView(def) {
     const view = Object.assign({}, def, {
       el: null,
@@ -278,6 +322,7 @@
     copy,
     download,
     readImageFile,
+    cropBox,
     createView,
     greetingOf,
     dateTextOf

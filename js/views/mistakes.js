@@ -237,8 +237,14 @@
           '</span>' +
           '<span class="add-option-text"><b>拍照 / 图片录题</b><small>上传题目照片，AI 识别题干、答案与解析并预填</small></span>' +
           '</a>' +
-          '<a class="add-option" href="#/editor">' +
+          '<a class="add-option" href="#/batch">' +
           '<span class="quick-icon quick-icon-blue">' +
+          ui.icon('image', 22) +
+          '</span>' +
+          '<span class="add-option-text"><b>整卷框选录入</b><small>拍整张卷子，框出多道题批量生成错题</small></span>' +
+          '</a>' +
+          '<a class="add-option" href="#/editor">' +
+          '<span class="quick-icon quick-icon-green">' +
           ui.icon('pen', 22) +
           '</span>' +
           '<span class="add-option-text"><b>手动录入</b><small>自己输入题干、错误作答、错因与解析</small></span>' +

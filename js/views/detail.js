@@ -342,8 +342,9 @@
           myAnswer: '',
           causeAnalysis: '',
           suggestion: '',
-          hasImage: false,
-          image: ''
+          // 同类题沿用原题插图，保证重做时能看到原图
+          hasImage: !!item.image,
+          image: item.image || ''
         }))
         this.generating = false
         CTB.app.startSession({
