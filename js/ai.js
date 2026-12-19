@@ -1,0 +1,372 @@
+(function (CTB) {
+  const repo = CTB.repo
+  const { SUBJECT_NAMES, TYPES, ERROR_TYPE_NAMES, ANGLES } = CTB.constants
+  const { shuffle } = CTB.format
+
+  const SYSTEM_PROMPT =
+    '你是一位经验丰富、耐心细致的中学全科老师，熟悉数学、语文、英语、物理、化学、生物、历史、地理、道德与法治等学科。' +
+    '你擅长识别题目、定位错因、给出分步解析和可执行的改进建议。只输出合法 JSON，不要输出 Markdown 代码块或任何多余说明。'
+
+  function getConfig() {
+    return repo.getAiConfig()
+  }
+
+  function isConfigured() {
+    const cfg = getConfig()
+    return !!(cfg.apiKey && cfg.baseUrl && cfg.model)
+  }
+
+  function requireConfig() {
+    const cfg = getConfig()
+    if (!cfg.apiKey || !cfg.baseUrl || !cfg.model) {
+      const err = new Error('尚未配置 AI 模型，请先到「我的 → AI 模型设置」填写模型接口与密钥')
+      err.code = 'NO_AI_CONFIG'
+      throw err
+    }
+    return cfg
+  }
+
+  function endpointOf(baseUrl) {
+    const clean = (baseUrl || '').trim().replace(/\/+$/, '')
+    if (/\/chat\/completions$/.test(clean)) return clean
+    return clean + '/chat/completions'
+  }
+
+  async function chat(messages, options) {
+    const cfg = requireConfig()
+    const opt = options || {}
+    const body = {
+      model: opt.model || cfg.model,
+      messages,
+      temperature: opt.temperature === undefined ? 0.7 : opt.temperature,
+      stream: false
+    }
+    if (opt.json !== false) body.response_format = { type: 'json_object' }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), 60000) : null
+    let response
+    try {
+      response = await fetch(endpointOf(cfg.baseUrl), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + cfg.apiKey
+        },
+        body: JSON.stringify(body),
+        signal: controller ? controller.signal : undefined
+      })
+    } catch (error) {
+      if (timer) clearTimeout(timer)
+      if (error && error.name === 'AbortError') {
+        throw new Error('AI 响应超时，请稍后重试或更换更快的模型')
+      }
+      throw new Error(
+        '无法连接 AI 服务：请检查接口地址与网络。若浏览器因跨域（CORS）拦截了请求，请改用支持浏览器直连的接口地址，或通过本机代理访问'
+      )
+    }
+    let raw = ''
+    try {
+      raw = await response.text()
+    } catch (error) {
+      raw = ''
+    }
+    if (timer) clearTimeout(timer)
+
+    let data = {}
+    try {
+      data = raw ? JSON.parse(raw) : {}
+    } catch (error) {
+      data = {}
+    }
+    if (!response.ok) {
+      let message = 'AI 服务返回错误（HTTP ' + response.status + '）'
+      if (data && data.error) {
+        if (typeof data.error === 'string') message = data.error
+        else if (data.error.message) message = data.error.message
+      }
+      throw new Error(message)
+    }
+    const choices = data.choices || []
+    const message = choices[0] && choices[0].message
+    let content = message ? message.content : ''
+    if (Array.isArray(content)) {
+      content = content.map((part) => (typeof part === 'string' ? part : part.text || '')).join('')
+    }
+    if (!content) throw new Error('AI 没有返回内容，请检查模型名称是否可用')
+    return String(content)
+  }
+
+  function extractJson(text) {
+    const clean = String(text || '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+    try {
+      return JSON.parse(clean)
+    } catch (error) {
+      const start = clean.indexOf('{')
+      const end = clean.lastIndexOf('}')
+      if (start !== -1 && end > start) {
+        try {
+          return JSON.parse(clean.slice(start, end + 1))
+        } catch (inner) {
+          // ignore
+        }
+      }
+      const aStart = clean.indexOf('[')
+      const aEnd = clean.lastIndexOf(']')
+      if (aStart !== -1 && aEnd > aStart) {
+        try {
+          return JSON.parse(clean.slice(aStart, aEnd + 1))
+        } catch (inner2) {
+          // ignore
+        }
+      }
+      throw new Error('AI 返回内容格式异常，请重试')
+    }
+  }
+
+  function asString(value) {
+    if (value === null || value === undefined) return ''
+    if (typeof value === 'string') return value.trim()
+    if (Array.isArray(value)) return value.map(asString).filter(Boolean).join('\n')
+    if (typeof value === 'object') {
+      if (value.text) return String(value.text)
+      if (value.content) return String(value.content)
+      if (value.detail) return String(value.detail)
+      return ''
+    }
+    return String(value)
+  }
+
+  function asSteps(value) {
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => {
+          if (typeof item === 'string') return item.trim()
+          if (item && typeof item === 'object') {
+            const title = item.title || item.step || ''
+            const detail = item.detail || item.content || ''
+            return (title && detail ? title + '：' + detail : title || detail).trim()
+          }
+          return ''
+        })
+        .filter(Boolean)
+    }
+    if (typeof value === 'string') {
+      return value
+        .split(/\n+/)
+        .map((line) => line.replace(/^\s*\d+[.、)]\s*/, '').trim())
+        .filter(Boolean)
+    }
+    return []
+  }
+
+  function asOptions(value) {
+    if (Array.isArray(value)) {
+      return value
+        .map((item, index) => {
+          const text = asString(item)
+          if (!text) return ''
+          if (/^[A-H][.、:)．]/.test(text)) return text
+          return String.fromCharCode(65 + index) + '. ' + text
+        })
+        .filter(Boolean)
+    }
+    if (typeof value === 'string') {
+      return value.split(/\n+/).map((line) => line.trim()).filter(Boolean)
+    }
+    return []
+  }
+
+  function pickFrom(value, allowed, fallback) {
+    const text = asString(value)
+    if (allowed.indexOf(text) !== -1) return text
+    return fallback
+  }
+
+  function normalizeQuestionResult(raw, fallback) {
+    const base = fallback || {}
+    const data = raw && typeof raw === 'object' ? raw : {}
+    const subject = pickFrom(data.subject, SUBJECT_NAMES, base.subject || '其他')
+    const type = pickFrom(data.type, TYPES, base.type || '解答')
+    const errorType = pickFrom(data.errorType, ERROR_TYPE_NAMES, base.errorType || '其他')
+    return {
+      subject,
+      type,
+      errorType,
+      knowledge: asString(data.knowledge) || base.knowledge || '',
+      stem: asString(data.stem) || base.stem || '',
+      options: asOptions(data.options !== undefined ? data.options : base.options),
+      myAnswer: asString(data.myAnswer) || base.myAnswer || '',
+      answer: asString(data.answer) || base.answer || '',
+      analysis: asString(data.analysis) || base.analysis || '',
+      steps: asSteps(data.steps !== undefined ? data.steps : base.steps),
+      causeAnalysis: asString(data.causeAnalysis) || base.causeAnalysis || '',
+      suggestion: asString(data.suggestion) || base.suggestion || ''
+    }
+  }
+
+  function buildQuestionBlock(payload) {
+    const lines = []
+    lines.push('学科：' + (payload.subject || '未知'))
+    lines.push('题型：' + (payload.type || '未知'))
+    if (payload.knowledge) lines.push('知识点：' + payload.knowledge)
+    lines.push('题干：' + (payload.stem || ''))
+    if (payload.options && payload.options.length) lines.push('选项：\n' + payload.options.join('\n'))
+    if (payload.myAnswer) lines.push('学生错误作答：' + payload.myAnswer)
+    if (payload.answer) lines.push('参考答案：' + payload.answer)
+    if (payload.analysis) lines.push('已有解析：' + payload.analysis)
+    if (payload.errorType) lines.push('已有错因：' + payload.errorType)
+    return lines.join('\n')
+  }
+
+  async function identifyImage(imageDataUrl) {
+    const cfg = requireConfig()
+    if (!imageDataUrl) throw new Error('请先选择题目图片')
+    let url = String(imageDataUrl)
+    if (url.indexOf('data:') !== 0) url = 'data:image/jpeg;base64,' + url
+    const model = cfg.visionModel || cfg.model
+    const prompt =
+      '请识别这张图片中的题目，并完成错因分析。返回 JSON，字段如下：\n' +
+      'subject：学科，必须是 ' + SUBJECT_NAMES.join('、') + ' 之一；\n' +
+      'type：题型，必须是 ' + TYPES.join('、') + ' 之一；\n' +
+      'errorType：错因类型，必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      'knowledge：知识点（简短，如“二次函数 · 单调性”）；\n' +
+      'stem：完整题干（可包含选项则把选项单独放进 options）；\n' +
+      'options：选项数组，如 ["A. ...","B. ..."]，没有填空数组；\n' +
+      'myAnswer：图片中学生写下的错误作答（看不清填空字符串）；\n' +
+      'answer：正确答案；\n' +
+      'analysis：面向中学生的详细解析；\n' +
+      'steps：分步解题思路数组（3-5 步）；\n' +
+      'causeAnalysis：学生做错的原因分析；\n' +
+      'suggestion：下次避免此类错误的具体建议。\n' +
+      '若图片中没有手写作答，myAnswer 留空。'
+    const content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url } }
+    ]
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content }
+      ],
+      { model, temperature: 0.4 }
+    )
+    return normalizeQuestionResult(extractJson(text), {})
+  }
+
+  function randomAngle() {
+    return shuffle(ANGLES)[0]
+  }
+
+  async function diagnose(payload, options) {
+    const opt = options || {}
+    const angle = opt.angle || randomAngle()
+    requireConfig()
+    const prompt =
+      '请以「' + angle.key + '」为主要视角（' + angle.text + '），诊断下面这道错题。\n' +
+      '返回 JSON，字段：\n' +
+      'errorType：错因类型，必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      'knowledge：知识点；\n' +
+      'causeAnalysis：结合学生作答的错因分析（2-4 句，具体、不空泛）；\n' +
+      'analysis：正确、清晰的解题解析；\n' +
+      'steps：分步解题思路数组；\n' +
+      'answer：正确答案；\n' +
+      'suggestion：可执行的改进建议。\n\n' +
+      '题目信息：\n' + buildQuestionBlock(payload)
+    const temperature = 0.5 + Math.random() * 0.4
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ],
+      { temperature }
+    )
+    const result = normalizeQuestionResult(extractJson(text), payload)
+    result.angleKey = angle.key
+    result.angleText = angle.text
+    return result
+  }
+
+  async function explain(payload) {
+    requireConfig()
+    const prompt =
+      '请为下面这道错题写出讲解。返回 JSON，字段：\n' +
+      'answer：正确答案；\n' +
+      'analysis：通俗易懂的详细解析；\n' +
+      'steps：分步解题思路数组；\n' +
+      'knowledge：本题知识点；\n' +
+      'suggestion：易错提醒与改进建议。\n\n' +
+      '题目信息：\n' + buildQuestionBlock(payload)
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ],
+      { temperature: 0.5 }
+    )
+    const data = extractJson(text)
+    const result = normalizeQuestionResult(data, payload)
+    result.knowledge = asString(data.knowledge) || payload.knowledge || ''
+    return result
+  }
+
+  async function generateSimilar(payload, count) {
+    requireConfig()
+    const n = count || 2
+    const prompt =
+      '请根据下面这道错题，出 ' + n + ' 道考查相同知识点、相同题型的同类变式题（难度与原题相当，数字或情境可变化，不要照抄原题）。\n' +
+      '返回 JSON：{ "items": [ { "type": "题型", "stem": "题干", "options": ["A. ..."], "answer": "答案", "analysis": "简要解析" } ] }。\n' +
+      '题型只能是 ' + TYPES.join('、') + '。\n\n原题信息：\n' + buildQuestionBlock(payload)
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ],
+      { temperature: 0.8 }
+    )
+    const data = extractJson(text)
+    const rawItems = Array.isArray(data) ? data : data.items || data.questions || []
+    const items = rawItems
+      .map((item) => ({
+        type: pickFrom(item.type, TYPES, payload.type || '解答'),
+        stem: asString(item.stem || item.question),
+        options: asOptions(item.options),
+        answer: asString(item.answer),
+        analysis: asString(item.analysis || item.explanation),
+        knowledge: payload.knowledge || '',
+        subject: payload.subject || '其他',
+        errorType: payload.errorType || '其他'
+      }))
+      .filter((item) => item.stem)
+    if (!items.length) throw new Error('AI 没有返回可用的同类题，请重试')
+    return items.slice(0, n)
+  }
+
+  async function testConnection() {
+    const cfg = requireConfig()
+    const text = await chat(
+      [
+        { role: 'system', content: '你是一个连通性测试助手，只输出 JSON。' },
+        { role: 'user', content: '请只返回 {"ok": true, "msg": "pong"}' }
+      ],
+      { temperature: 0, json: true }
+    )
+    const data = extractJson(text)
+    if (!data || data.ok !== true) throw new Error('模型返回格式不符合预期')
+    return { model: cfg.model }
+  }
+
+  CTB.ai = {
+    getConfig,
+    isConfigured,
+    identifyImage,
+    diagnose,
+    explain,
+    generateSimilar,
+    testConnection,
+    randomAngle
+  }
+})(window.CTB = window.CTB || {})
