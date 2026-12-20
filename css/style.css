@@ -3921,10 +3921,40 @@ button {
   border-radius: 3px;
 }
 
+.batch-box.is-selected {
+  border-color: var(--warm, #D2553B);
+  box-shadow: 0 0 0 2px rgba(210, 85, 59, 0.2);
+}
+
 .batch-box.is-draft {
   border-style: dashed;
   border-color: var(--warm, #D2553B);
   background: rgba(210, 85, 59, 0.12);
+}
+
+/* 八个缩放手柄：四角 + 四边 */
+.batch-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 2px solid var(--primary, #2F5D9E);
+  border-radius: 3px;
+  z-index: 2;
+}
+
+.batch-handle-nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.batch-handle-n  { left: 50%; top: -8px; transform: translateX(-50%); cursor: ns-resize; }
+.batch-handle-ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.batch-handle-e  { right: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.batch-handle-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.batch-handle-s  { left: 50%; bottom: -8px; transform: translateX(-50%); cursor: ns-resize; }
+.batch-handle-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.batch-handle-w  { left: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+
+.batch-box.is-selected .batch-handle {
+  border-color: var(--warm, #D2553B);
 }
 
 .batch-box-no {
@@ -4075,6 +4105,32 @@ button {
   display: flex;
   gap: 8px;
   margin-top: 14px;
+}
+
+/* 手机端放大缩放手柄，便于手指操作 */
+@media (max-width: 880px) {
+  .batch-handle {
+    width: 22px;
+    height: 22px;
+    border-width: 2.5px;
+  }
+
+  .batch-handle-nw { left: -12px; top: -12px; }
+  .batch-handle-n  { left: 50%; top: -12px; }
+  .batch-handle-ne { right: -12px; top: -12px; }
+  .batch-handle-e  { right: -12px; top: 50%; }
+  .batch-handle-se { right: -12px; bottom: -12px; }
+  .batch-handle-s  { left: 50%; bottom: -12px; }
+  .batch-handle-sw { left: -12px; bottom: -12px; }
+  .batch-handle-w  { left: -12px; top: 50%; }
+
+  .batch-box-no {
+    top: -13px;
+    left: -13px;
+    min-width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
 }
 
 /* ==========================================================================
