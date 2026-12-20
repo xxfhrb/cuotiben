@@ -6,7 +6,8 @@
     editorDraft: null,
     editorCache: null,
     runSession: null,
-    batchQueue: null   // 整卷框选逐框手动录入队列 { image, boxes, total, done }
+    batchQueue: null,  // 整卷框选逐框手动录入队列 { image, boxes, total, done }
+    paperSelectedIds: null // 从错题库批量勾选带入组卷的错题 id 列表
   }
 
   const NAV_MAP = {

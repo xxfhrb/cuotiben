@@ -28,7 +28,7 @@
       if (item.options && item.options.length) {
         item.options.forEach((opt) => lines.push('   ' + opt))
       }
-      if (item.hasImage) lines.push('   （本题含图，请参看原错题图片）')
+      if (item.figureImage) lines.push('   （本题含原题插图，见题干配图）')
       const count = spaceLineCount(item, options.leaveSpace)
       for (let i = 0; i < count; i += 1) lines.push('   ____________________________________________')
       lines.push('')
@@ -79,8 +79,8 @@
               item.options.map((opt) => '<p class="sheet-q-option">' + e(opt) + '</p>').join('') +
               '</div>'
             : '') +
-          (item.hasImage && item.image
-            ? '<div class="sheet-q-img"><img src="' + e(item.image) + '" alt="原题插图"></div>'
+          (item.figureImage
+            ? '<div class="sheet-q-img"><img src="' + e(item.figureImage) + '" alt="原题插图"></div>'
             : '') +
           (lines ? '<div class="sheet-q-blanks">' + blanks + '</div>' : '') +
           '</div>'
@@ -145,6 +145,11 @@
         title: '错题重做卷',
         withAnswer: false,
         leaveSpace: true
+      }
+      const incoming = CTB.app.state.paperSelectedIds
+      CTB.app.state.paperSelectedIds = null
+      if (Array.isArray(incoming) && incoming.length) {
+        this.state.selectedIds = incoming.filter((id) => repo.getMistake(id))
       }
     },
 

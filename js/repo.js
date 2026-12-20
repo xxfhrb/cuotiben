@@ -338,6 +338,9 @@
       suggestion: m.suggestion || '',
       image: m.image || '',
       hasImage: !!m.image,
+      // 原题插图（题干图形，不含学生手写作答）；练习/组卷时用它配图，作答照片只在详情展示
+      figureImage: m.figureImage || '',
+      hasFigure: !!m.figureImage,
       hasAnalysis: !!(m.analysis || (m.steps && m.steps.length)),
       source: m.source || 'manual',
       status: m.status || 'new',
@@ -380,6 +383,7 @@
     target.causeAnalysis = (payload.causeAnalysis || '').trim()
     target.suggestion = (payload.suggestion || '').trim()
     target.image = payload.image || ''
+    target.figureImage = payload.figureImage || ''
     if (payload.source) target.source = payload.source
   }
 

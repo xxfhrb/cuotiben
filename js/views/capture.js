@@ -186,9 +186,10 @@
       this.paint()
       try {
         const result = await ai.identifyImage(this.image)
+        const figureImage = await ui.cropFigure(this.image, result.figureBox, { maxSide: 1280, quality: 0.72 })
         this.stopTicker()
         if (!this.alive) return
-        CTB.app.state.editorDraft = Object.assign({}, result, { image: this.image, source: 'photo' })
+        CTB.app.state.editorDraft = Object.assign({}, result, { image: this.image, figureImage, source: 'photo' })
         this.analyzing = false
         CTB.app.navigate('/editor')
       } catch (error) {

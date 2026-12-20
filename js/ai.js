@@ -241,7 +241,8 @@
       'analysis：面向中学生的详细解析；\n' +
       'steps：分步解题思路数组（3-5 步）；\n' +
       'causeAnalysis：学生做错的原因分析；\n' +
-      'suggestion：下次避免此类错误的具体建议。\n' +
+      'suggestion：下次避免此类错误的具体建议；\n' +
+      'figureBox：若原题带有印刷的插图/图形（如几何图、电路图、函数图、表格，不含学生手写作答），给出该插图在图片中的矩形 { "x": 0.1, "y": 0.2, "w": 0.4, "h": 0.3 }（0~1 比例，相对整张图片），没有插图则为 null。\n' +
       '若图片中没有手写作答，myAnswer 留空。'
     const content = [
       { type: 'text', text: prompt },
@@ -254,7 +255,70 @@
       ],
       { model, temperature: 0.4 }
     )
-    return normalizeQuestionResult(extractJson(text), {})
+    const data = extractJson(text)
+    const result = normalizeQuestionResult(data, {})
+    // 原题插图区域（不含手写作答），用于练习/组卷时在题干中配干净的图
+    result.figureBox = firstBox(data.figureBox)
+    return result
+  }
+
+  // 规整单个矩形（支持 [x,y,w,h] / {x,y,w,h} / {x1,y1,x2,y2} / {left,top,width,height}）
+  function normalizeBox(raw) {
+    const boxes = normalizeBoxes(raw && typeof raw === 'object' && !Array.isArray(raw) &&
+      (raw.boxes || raw.items || raw.regions || raw.results) ? raw : [raw])
+    return boxes.length ? boxes[0] : null
+  }
+
+  // 批改整张未作答试卷：AI 逐题判定对错，返回每道题的框、判定结果与识别信息
+  async function gradePaper(imageDataUrl) {
+    const cfg = requireConfig()
+    if (!imageDataUrl) throw new Error('请先选择试卷图片')
+    let url = String(imageDataUrl)
+    if (url.indexOf('data:') !== 0) url = 'data:image/jpeg;base64,' + url
+    const model = cfg.visionModel || cfg.model
+    const prompt =
+      '请批改这张试卷照片，逐题判断学生作答是否正确，并把每一道题都框出来。\n' +
+      '返回 JSON：{ "items": [ { "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.08, "isWrong": true, "subject": "数学", "type": "单选", "errorType": "计算粗心", "knowledge": "知识点", "stem": "完整题干", "options": ["A. ..."], "myAnswer": "学生作答", "answer": "正确答案", "analysis": "详细解析", "steps": ["步骤"], "causeAnalysis": "错因", "suggestion": "建议", "figureBox": null } ] }。\n' +
+      '字段说明：\n' +
+      'x、y、w、h 是 0~1 的小数，表示该题相对整张图片的位置和大小（左上角 x/y，宽 w、高 h）；\n' +
+      'isWrong：该题学生作答是否错误（true 错误 / false 正确）；\n' +
+      'subject 必须是 ' + SUBJECT_NAMES.join('、') + ' 之一；\n' +
+      'type 必须是 ' + TYPES.join('、') + ' 之一；\n' +
+      'errorType 必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      'figureBox：若原题带印刷插图/图形（不含手写作答），给出插图矩形 {"x":0.1,"y":0.2,"w":0.4,"h":0.3}（0~1），否则 null。\n' +
+      '只输出 JSON，不要输出 Markdown 代码块或任何多余说明。'
+    const content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url } }
+    ]
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content }
+      ],
+      { model, temperature: 0.2 }
+    )
+    const data = extractJson(text)
+    const rawItems = Array.isArray(data) ? data : data.items || data.questions || []
+    if (!Array.isArray(rawItems)) return []
+    const items = []
+    rawItems.forEach((raw) => {
+      if (!raw || typeof raw !== 'object') return
+      const box = normalizeBox(raw)
+      if (!box) return
+      const q = normalizeQuestionResult(raw, {})
+      items.push(Object.assign(q, {
+        box,
+        isWrong: raw.isWrong === true || raw.isWrong === 'true' || raw.wrong === true,
+        figureBox: firstBox(raw.figureBox)
+      }))
+    })
+    return items
+  }
+
+  function firstBox(raw) {
+    if (!raw) return null
+    return normalizeBox(raw)
   }
 
   function randomAngle() {
@@ -417,6 +481,70 @@
     return normalizeBoxes(extractJson(text))
   }
 
+  // 根据多选错题批量生成同类题卷（每道错题出 1 道同类变式题）
+  async function generateSimilarPaper(items) {
+    requireConfig()
+    if (!Array.isArray(items) || !items.length) throw new Error('请先选择错题')
+    const sources = items.slice(0, 20)
+    const blocks = sources.map((m, index) => {
+      const lines = []
+      lines.push((index + 1) + '. 学科：' + (m.subject || '未知') + '；题型：' + (m.type || '未知'))
+      if (m.knowledge) lines.push('   知识点：' + m.knowledge)
+      lines.push('   题干：' + (m.stem || '').slice(0, 200))
+      if (m.options && m.options.length) lines.push('   选项：' + m.options.join(' '))
+      lines.push('   正确答案：' + (m.answer || '未知'))
+      return lines.join('\n')
+    })
+    const prompt =
+      '请根据下面每道错题，各出 1 道考查相同知识点、相同题型的同类变式题（难度相当，数字或情境可变化，不要照抄原题）。\n' +
+      '返回 JSON：{ "items": [ { "sourceIndex": 1, "type": "题型", "stem": "题干", "options": ["A. ..."], "answer": "答案", "analysis": "简要解析", "knowledge": "知识点" } ] }。\n' +
+      'sourceIndex 对应下面题目的序号；每题都要返回。题型只能是 ' + TYPES.join('、') + '。\n\n' +
+      '错题列表：\n' + blocks.join('\n\n')
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt }
+      ],
+      { temperature: 0.8 }
+    )
+    const data = extractJson(text)
+    const rawItems = Array.isArray(data) ? data : data.items || data.questions || []
+    const result = []
+    ;(Array.isArray(rawItems) ? rawItems : []).forEach((item) => {
+      if (!item || typeof item !== 'object') return
+      const stem = asString(item.stem || item.question)
+      if (!stem) return
+      const idx = Math.max(0, Math.min(sources.length - 1, (Number(item.sourceIndex) || 1) - 1))
+      const src = sources[idx]
+      result.push({
+        id: 'ai_' + idx + '_' + Date.now().toString(36),
+        subject: src.subject || '其他',
+        subjectShort: src.subjectShort || '',
+        subjectBg: src.subjectBg || '',
+        subjectColor: src.subjectColor || '',
+        type: pickFrom(item.type, TYPES, src.type || '解答'),
+        errorType: src.errorType || '其他',
+        errorBg: src.errorBg || '',
+        errorColor: src.errorColor || '',
+        knowledge: asString(item.knowledge) || src.knowledge || '',
+        stem,
+        options: asOptions(item.options),
+        answer: asString(item.answer),
+        analysis: asString(item.analysis),
+        steps: [],
+        myAnswer: '',
+        causeAnalysis: '',
+        suggestion: '',
+        // 带原题插图，重做时题干配图但不泄露作答
+        hasImage: !!src.figureImage,
+        figureImage: src.figureImage || '',
+        image: ''
+      })
+    })
+    if (!result.length) throw new Error('AI 没有返回可用的同类题，请重试')
+    return result
+  }
+
   async function testConnection() {
     const cfg = requireConfig()
     const text = await chat(
@@ -436,9 +564,11 @@
     isConfigured,
     identifyImage,
     detectMarkedAreas,
+    gradePaper,
     diagnose,
     explain,
     generateSimilar,
+    generateSimilarPaper,
     testConnection,
     randomAngle
   }

@@ -238,7 +238,8 @@
         '<p class="q-stem">' +
         e(current.stem) +
         '</p>' +
-        (current.image ? '<div class="q-image"><img src="' + e(current.image) + '" alt="题目图片"></div>' : '') +
+        // 练习只显示原题插图（不含手写作答）；绝不展示带作答的整图
+        (current.figureImage ? '<div class="q-image"><img src="' + e(current.figureImage) + '" alt="原题插图"></div>' : '') +
         choicesHtml +
         inputHtml +
         '</div>' +

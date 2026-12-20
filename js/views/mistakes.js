@@ -1,5 +1,5 @@
 (function (CTB) {
-  const { ui, repo, format, constants: C } = CTB
+  const { ui, repo, ai, format, constants: C } = CTB
   const e = ui.esc
   CTB.views = CTB.views || {}
 
@@ -12,19 +12,30 @@
       range: 'all',
       status: 'all',
       limit: 20,
-      modal: null
+      modal: null,
+      selectMode: false,
+      selectedIds: []
     }
   }
 
-  function mistakeCard(item) {
+  function mistakeCard(item, state) {
     const sourceTag =
       item.source === 'photo'
         ? '<span class="tag tag-warm">' + ui.icon('camera', 12) + '拍照录入</span>'
         : ''
+    const s = state || {}
+    const checked = !!(s.selectedIds && s.selectedIds.indexOf(item.id) !== -1)
+    const selectBox = s.selectMode
+      ? '<span class="mc-check' + (checked ? ' is-checked' : '') + '" data-act="toggle-select" data-id="' +
+        e(item.id) + '" role="checkbox" aria-checked="' + (checked ? 'true' : 'false') + '">' +
+        (checked ? ui.icon('check', 14) : '') + '</span>'
+      : ''
     return (
-      '<article class="mistake-card card" data-act="open-detail" data-id="' +
+      '<article class="mistake-card card' + (checked ? ' is-selected' : '') + '" data-act="' +
+      (s.selectMode ? 'toggle-select' : 'open-detail') + '" data-id="' +
       e(item.id) +
       '" role="link" tabindex="0">' +
+      selectBox +
       '<div class="card-top">' +
       '<span class="tag" style="background:' +
       e(item.subjectBg) +
@@ -60,9 +71,10 @@
       (item.knowledge ? ' · ' + e(item.knowledge) : '') +
       (item.reviewCount ? ' · 已练 ' + item.reviewCount + ' 次' : '') +
       '</span>' +
-      '<button type="button" class="link-btn" data-act="quick-redo" data-id="' +
-      e(item.id) +
-      '">单题重做</button>' +
+      (s.selectMode
+        ? ''
+        : '<button type="button" class="link-btn" data-act="quick-redo" data-id="' +
+          e(item.id) + '">单题重做</button>') +
       '</div>' +
       '</article>'
     )
@@ -142,7 +154,7 @@
         (this.isFiltered() ? '<button type="button" class="link-btn" data-act="reset">重置筛选</button>' : '') +
         '</div>'
       if (list.length) {
-        html += '<div class="mistake-list">' + shown.map(mistakeCard).join('') + '</div>'
+        html += '<div class="mistake-list">' + shown.map((item) => mistakeCard(item, s)).join('') + '</div>'
         if (list.length > shown.length) {
           html +=
             '<button type="button" class="btn btn-ghost load-more" data-act="load-more">加载更多（还有 ' +
@@ -201,10 +213,29 @@
         totalInSpace +
         ' 题</p>' +
         '</div>' +
+        (s.selectMode
+          ? '<button type="button" class="btn btn-ghost btn-sm" data-act="exit-select">完成</button>'
+          : '<button type="button" class="btn btn-soft btn-sm" data-act="enter-select">' +
+            ui.icon('check', 15) + '批量选择</button>') +
         '<button type="button" class="btn btn-primary btn-sm" data-act="open-add">' +
         ui.icon('plus', 16) +
         '录入错题</button>' +
         '</div>' +
+        (s.selectMode
+          ? '<div class="batch-select-bar">' +
+            '<span class="bsb-count">已选 <b>' + s.selectedIds.length + '</b> 题</span>' +
+            '<span class="bsb-actions">' +
+            '<button type="button" class="link-btn" data-act="select-all-visible">全选当前</button>' +
+            '<button type="button" class="link-btn link-muted" data-act="clear-select">清空</button>' +
+            '</span>' +
+            '<div class="bsb-buttons">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-act="batch-paper"' + (s.selectedIds.length ? '' : ' disabled') + '>' +
+            ui.icon('printer', 15) + '组卷重做</button>' +
+            '<button type="button" class="btn btn-soft btn-sm" data-act="batch-ai"' + (s.selectedIds.length && !this.batchBusy ? '' : ' disabled') + '>' +
+            ui.icon('sparkle', 15) + (this.batchBusy ? '生成中…' : 'AI 同类出卷') + '</button>' +
+            '</div>' +
+            '</div>'
+          : '') +
         '<div class="card filter-card">' +
         '<div class="search-box">' +
         '<span class="search-icon">' +
@@ -285,6 +316,35 @@
           } else if (act === 'load-more') {
             s.limit += 20
             this.rerender()
+          } else if (act === 'enter-select') {
+            s.selectMode = true
+            s.selectedIds = []
+            this.rerender()
+          } else if (act === 'exit-select') {
+            s.selectMode = false
+            s.selectedIds = []
+            this.rerender()
+          } else if (act === 'toggle-select') {
+            const id = target.dataset.id
+            const pos = s.selectedIds.indexOf(id)
+            if (pos === -1) s.selectedIds.push(id)
+            else s.selectedIds.splice(pos, 1)
+            this.rerender()
+          } else if (act === 'select-all-visible') {
+            const visible = this.filtered().map((item) => item.id)
+            const all = visible.length && visible.every((id) => s.selectedIds.indexOf(id) !== -1)
+            if (all) s.selectedIds = s.selectedIds.filter((id) => visible.indexOf(id) === -1)
+            else visible.forEach((id) => { if (s.selectedIds.indexOf(id) === -1) s.selectedIds.push(id) })
+            this.rerender()
+          } else if (act === 'clear-select') {
+            s.selectedIds = []
+            this.rerender()
+          } else if (act === 'batch-paper') {
+            if (!s.selectedIds.length) return
+            CTB.app.state.paperSelectedIds = s.selectedIds.slice()
+            CTB.app.navigate('/paper')
+          } else if (act === 'batch-ai') {
+            this.batchAiPaper()
           } else if (act === 'open-detail') {
             CTB.app.navigate('/detail/' + target.dataset.id)
           } else if (act === 'quick-redo') {
@@ -361,6 +421,49 @@
         },
         { signal }
       )
+    },
+
+    // 从勾选的错题批量生成同类题卷并开始练习
+    async batchAiPaper() {
+      const s = this.state
+      if (!s.selectedIds.length || this.batchBusy) return
+      if (!ai.isConfigured()) {
+        const go = await ui.confirm({
+          title: '尚未配置 AI 模型',
+          message: 'AI 同类出卷需要先配置模型接口与密钥，密钥只保存在本机浏览器。',
+          okText: '去设置',
+          cancelText: '取消'
+        })
+        if (!this.alive) return
+        if (go) CTB.app.navigate('/ai')
+        return
+      }
+      const items = s.selectedIds.map((id) => repo.getMistake(id)).filter(Boolean)
+      if (!items.length) {
+        ui.toast('所选错题已不存在，请重新选择', 'err')
+        return
+      }
+      this.batchBusy = true
+      this.rerender()
+      ui.toast('正在生成同类题卷…')
+      try {
+        const similar = await ai.generateSimilarPaper(items)
+        if (!this.alive) return
+        CTB.app.startSession({
+          mode: 'ai',
+          title: 'AI 同类出卷 · ' + similar.length + ' 题',
+          subject: '全部',
+          items: similar
+        })
+      } catch (error) {
+        if (!this.alive) return
+        ui.alert({ title: '生成同类题卷失败', message: (error && error.message) || '请稍后重试' })
+      } finally {
+        if (this.alive) {
+          this.batchBusy = false
+          this.rerender()
+        }
+      }
     }
   })
 

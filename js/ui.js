@@ -263,6 +263,16 @@
     })
   }
 
+  // 从题目图中裁出"原题插图"（不含手写作答）。
+  // 没有有效插图框时返回空：练习时只显示干净插图，绝不展示带作答的整图。
+  function cropFigure(imageDataUrl, figureBox, options) {
+    if (!imageDataUrl) return Promise.resolve('')
+    if (!figureBox || !(figureBox.w > 0.02) || !(figureBox.h > 0.02)) {
+      return Promise.resolve('')
+    }
+    return cropBox(imageDataUrl, figureBox, options || { maxSide: 1280, quality: 0.72 })
+  }
+
   function createView(def) {
     const view = Object.assign({}, def, {
       el: null,
@@ -323,6 +333,7 @@
     download,
     readImageFile,
     cropBox,
+    cropFigure,
     createView,
     greetingOf,
     dateTextOf

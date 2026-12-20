@@ -37,6 +37,8 @@
       this.dragState = null    // { mode: 'new'|'move'|'resize', index, handle, start, original }
       this.selected = -1
       this.detectBusy = false  // AI 自动识别标记题中
+      this.gradeBusy = false   // AI 批改整卷中
+      this.gradeResults = null // 批改结果（含每题框与对错），用于直接入库
       this.analyzing = false
       this.progress = ''       // 进度文案
       this.done = null         // 完成结果 { ok, fail, items }
@@ -69,7 +71,9 @@
           '<div id="batchOverlay" class="batch-overlay"></div>' +
           '</div>' +
           '<div class="batch-tools">' +
-          '<button type="button" class="btn btn-primary btn-sm" data-act="detect"' + (this.detectBusy || this.analyzing ? ' disabled' : '') + '>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-act="grade"' + (this.gradeBusy || this.detectBusy || this.analyzing ? ' disabled' : '') + '>' +
+          ui.icon('sparkle', 15) + (this.gradeBusy ? '正在批改…' : 'AI 批改整卷（未批改）') + '</button>' +
+          '<button type="button" class="btn btn-soft btn-sm" data-act="detect"' + (this.detectBusy || this.gradeBusy || this.analyzing ? ' disabled' : '') + '>' +
           ui.icon('sparkle', 15) + (this.detectBusy ? '正在识别标记…' : 'AI 识别错标记并框选') + '</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="pick">' + ui.icon('image', 15) + '更换试卷</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="undo"' + (this.boxes.length ? '' : ' disabled') + '>撤销上一框</button>' +
@@ -168,6 +172,8 @@
           if (this.analyzing || !this.boxes.length) return
           this.boxes = []
           this.paint()
+        } else if (act === 'grade') {
+          this.gradeWholePaper()
         } else if (act === 'detect') {
           this.detectMarked()
         } else if (act === 'analyze') {
@@ -345,6 +351,103 @@
       }
     },
 
+    // AI 批改整张未批改试卷：逐题判定对错，自动框出做错的题，询问是否直接入库
+    async gradeWholePaper() {
+      if (this.gradeBusy || this.detectBusy || this.analyzing || !this.image) return
+      if (!ai.isConfigured()) {
+        const go = await ui.confirm({
+          title: '尚未配置 AI 模型',
+          message: 'AI 批改整卷需要填写支持识图的模型接口与密钥，密钥只保存在本机浏览器。你也可以手动框选题目。',
+          okText: '去设置',
+          cancelText: '先手动框'
+        })
+        if (!this.alive) return
+        if (go) CTB.app.navigate('/ai')
+        return
+      }
+
+      this.gradeBusy = true
+      this.errorMsg = ''
+      this.paint()
+      try {
+        const items = await ai.gradePaper(this.image)
+        if (!this.alive) return
+        const wrong = items.filter((item) => item.isWrong)
+        if (!wrong.length) {
+          ui.toast('AI 没有发现做错的题。如果是已批改试卷，请改用「AI 识别错标记并框选」', 'err')
+          return
+        }
+        this.boxes = wrong.map((item) => item.box).slice(0, 30)
+        this.gradeResults = wrong.slice(0, 30)
+        this.selected = -1
+        this.gradeBusy = false
+        this.paint()
+        const put = await ui.confirm({
+          title: '批改完成 · ' + wrong.length + ' 道错题',
+          message: 'AI 已判定并框出 ' + wrong.length + ' 道做错的题。是否直接把这 ' + wrong.length + ' 道错题放入错题本？选择「先调整」可手动修改框选后再识别。',
+          okText: '直接放入错题本',
+          cancelText: '先调整/手动框'
+        })
+        if (!this.alive) return
+        if (put) {
+          this.addGradedDirectly()
+        } else {
+          ui.toast('错题已框出，可调整后点「识别并生成」')
+        }
+      } catch (error) {
+        if (!this.alive) return
+        this.errorMsg = (error && error.message) || '批改失败，请重试'
+        ui.toast(this.errorMsg, 'err')
+      } finally {
+        if (this.alive) {
+          this.gradeBusy = false
+          this.paint()
+        }
+      }
+    },
+
+    // 把 AI 批改出的错题连同裁剪图、干净插图直接入库
+    async addGradedDirectly() {
+      const results = this.gradeResults || []
+      if (!results.length) return
+      this.analyzing = true
+      this.errorMsg = ''
+      this.progressPct = 0
+      this.done = null
+      this.paint()
+      const okItems = []
+      let fail = 0
+      for (let i = 0; i < results.length; i += 1) {
+        if (!this.alive) return
+        const item = results[i]
+        this.progress = '正在保存第 ' + (i + 1) + ' / ' + results.length + ' 道错题…'
+        this.progressPct = Math.round((i / results.length) * 100)
+        this.paint()
+        try {
+          const cropped = await ui.cropBox(this.image, item.box, { maxSide: 1280, quality: 0.72 })
+          const figureImage = await ui.cropFigure(cropped, item.figureBox, { maxSide: 1280, quality: 0.72 })
+          const created = repo.addMistake(Object.assign({}, item, {
+            image: cropped,
+            figureImage,
+            myAnswer: item.myAnswer || '',
+            source: 'photo'
+          }))
+          okItems.push(created)
+        } catch (error) {
+          fail += 1
+        }
+      }
+      if (!this.alive) return
+      this.analyzing = false
+      this.progressPct = 100
+      this.done = { ok: okItems.length, fail, items: okItems }
+      this.gradeResults = null
+      this.image = ''
+      this.boxes = []
+      this.paint()
+      ui.toast('已入库 ' + okItems.length + ' 道错题' + (fail ? '，' + fail + ' 道失败' : ''), fail ? 'err' : undefined)
+    },
+
     // AI 自动识别试卷上打了叉 / 题号前画圈的题目，直接生成框选
     async detectMarked() {
       if (this.detectBusy || this.analyzing || !this.image) return
@@ -419,8 +522,10 @@
         try {
           const cropped = await ui.cropBox(this.image, this.boxes[i], { maxSide: 1280, quality: 0.72 })
           const result = await ai.identifyImage(cropped)
+          const figureImage = await ui.cropFigure(cropped, result.figureBox, { maxSide: 1280, quality: 0.72 })
           const created = repo.addMistake(Object.assign({}, result, {
             image: cropped,
+            figureImage,
             source: 'photo'
           }))
           okItems.push(created)

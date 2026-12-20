@@ -102,8 +102,11 @@
         e(item.stem) +
         '</p>' +
         optionsHtml +
-        (item.hasImage
-          ? '<div class="detail-image"><img src="' + e(item.image) + '" alt="题目图片"></div>'
+        (item.figureImage
+          ? '<div class="detail-image"><img src="' + e(item.figureImage) + '" alt="原题插图"></div>'
+          : '') +
+        (item.hasImage && item.image !== item.figureImage
+          ? '<div class="detail-image detail-image-answer"><span class="detail-image-label">含作答的原图（仅此处查看）</span><img src="' + e(item.image) + '" alt="含作答原图"></div>'
           : '') +
         (item.myAnswer
           ? '<div class="answer-box answer-wrong"><span class="answer-label">我的错误作答</span><p>' +
@@ -342,9 +345,10 @@
           myAnswer: '',
           causeAnalysis: '',
           suggestion: '',
-          // 同类题沿用原题插图，保证重做时能看到原图
-          hasImage: !!item.image,
-          image: item.image || ''
+          // 同类题只带原题插图（不含手写作答），保证重做时能看到题干配图而不泄露答案
+          hasImage: !!item.figureImage,
+          figureImage: item.figureImage || '',
+          image: ''
         }))
         this.generating = false
         CTB.app.startSession({

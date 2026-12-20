@@ -17,7 +17,8 @@
       stepsText: '',
       causeAnalysis: '',
       suggestion: '',
-      image: ''
+      image: '',
+      figureImage: ''
     }
   }
 
@@ -72,6 +73,7 @@
         f.causeAnalysis = draft.causeAnalysis || ''
         f.suggestion = draft.suggestion || ''
         f.image = draft.image || ''
+        f.figureImage = draft.figureImage || ''
         this.source = draft.source || 'photo'
         const bi = draft.batchInfo
         this.draftNote = bi
@@ -111,7 +113,8 @@
           stepsText: item.steps.join('\n'),
           causeAnalysis: item.causeAnalysis,
           suggestion: item.suggestion,
-          image: item.image
+          image: item.image,
+          figureImage: item.figureImage
         }
       }
     },
@@ -138,6 +141,7 @@
         causeAnalysis: f.causeAnalysis,
         suggestion: f.suggestion,
         image: f.image,
+        figureImage: f.figureImage,
         source: this.source
       }
     },
@@ -222,9 +226,22 @@
         '<textarea class="textarea" data-model="suggestion" rows="3" placeholder="下次如何避免">' +
         e(f.suggestion) +
         '</textarea></label>' +
-        '<div class="field field-full"><span class="field-label">题目图片 <small>可选</small></span>' +
+        '<div class="field field-full"><span class="field-label">题目图片 <small>含作答，仅详情页查看</small></span>' +
         '<input id="editorImageInput" type="file" accept="image/*" class="visually-hidden">' +
         imageHtml +
+        '</div>' +
+        '<div class="field field-full"><span class="field-label">原题插图 <small>不含作答，练习/组卷时配在题干中</small></span>' +
+        '<input id="editorFigureInput" type="file" accept="image/*" class="visually-hidden">' +
+        (f.figureImage
+          ? '<div class="image-edit"><img src="' + e(f.figureImage) + '" alt="原题插图"><div class="image-edit-actions">' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-act="choose-figure">更换插图</button>' +
+            '<button type="button" class="btn btn-danger btn-sm" data-act="remove-figure">移除插图</button>' +
+            '</div></div>'
+          : '<button type="button" class="upload-btn" data-act="choose-figure">' +
+            ui.icon('image', 20) +
+            '<span>添加原题插图（几何图/电路图等）</span>' +
+            '<small>只放题目图形，不要包含手写作答；练习时显示这张图</small>' +
+            '</button>') +
         '</div>' +
         '</div>' +
         '</div>' +
@@ -262,6 +279,7 @@
         'change',
         (event) => {
           if (event.target.id === 'editorImageInput') this.onImageChange(event)
+          else if (event.target.id === 'editorFigureInput') this.onFigureChange(event)
         },
         { signal }
       )
@@ -289,6 +307,12 @@
           } else if (act === 'remove-image') {
             this.form.image = ''
             this.rerender()
+          } else if (act === 'choose-figure') {
+            const input = el.querySelector('#editorFigureInput')
+            if (input) input.click()
+          } else if (act === 'remove-figure') {
+            this.form.figureImage = ''
+            this.rerender()
           } else if (act === 'ai-assist') {
             this.aiAssist()
           } else if (act === 'save') {
@@ -314,6 +338,21 @@
         this.form.image = dataUrl
         this.rerender()
         ui.toast('图片已添加')
+      } catch (error) {
+        ui.toast(error.message || '图片处理失败', 'err')
+      }
+    },
+
+    async onFigureChange(event) {
+      const file = event.target.files && event.target.files[0]
+      event.target.value = ''
+      if (!file) return
+      try {
+        const dataUrl = await ui.readImageFile(file, { maxSide: 1280, quality: 0.62 })
+        if (!this.alive) return
+        this.form.figureImage = dataUrl
+        this.rerender()
+        ui.toast('原题插图已添加')
       } catch (error) {
         ui.toast(error.message || '图片处理失败', 'err')
       }
