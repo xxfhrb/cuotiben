@@ -4,12 +4,38 @@
   CTB.views = CTB.views || {}
 
   // 框选矩形使用相对图片的比例坐标 { x, y, w, h }，取值 0~1
+  const MIN_BOX = 0.03
+  const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+
+  function clamp(value, lo, hi) {
+    return Math.min(hi, Math.max(lo, value))
+  }
+
+  // 按手柄方向缩放矩形，保证不越界且不小于最小尺寸
+  function resizeBox(box, handle, dx, dy) {
+    let { x, y, w, h } = box
+    if (handle.indexOf('w') >= 0) {
+      const nx = clamp(x + dx, 0, x + w - MIN_BOX)
+      w = x + w - nx
+      x = nx
+    }
+    if (handle.indexOf('e') >= 0) w = clamp(w + dx, MIN_BOX, 1 - x)
+    if (handle.indexOf('n') >= 0) {
+      const ny = clamp(y + dy, 0, y + h - MIN_BOX)
+      h = y + h - ny
+      y = ny
+    }
+    if (handle.indexOf('s') >= 0) h = clamp(h + dy, MIN_BOX, 1 - y)
+    return { x, y, w, h }
+  }
+
   CTB.views.batch = ui.createView({
     setup() {
       this.image = ''          // 整张试卷图片（压缩后的 data URL）
       this.boxes = []          // 已完成的框选 [{ x, y, w, h }]
       this.draft = null        // 正在拖拽中的框 { x, y, w, h }
-      this.dragging = false
+      this.dragState = null    // { mode: 'new'|'move'|'resize', index, handle, start, original }
+      this.selected = -1
       this.analyzing = false
       this.progress = ''       // 进度文案
       this.done = null         // 完成结果 { ok, fail, items }
@@ -31,7 +57,7 @@
       const selectHtml = this.image
         ? '<div class="batch-stage">' +
           '<div class="batch-stage-hint">' + ui.icon('info', 14) +
-          '<span>在下面图片上按住拖动，框出每一道错题（可框多道）。手机上用手指拖动即可。</span></div>' +
+          '<span>空白处拖动框出题目；框好后可拖动框本身移动位置，拖四角/四边调整大小。手机上用手指操作即可。</span></div>' +
           '<div id="batchCanvas" class="batch-canvas">' +
           '<img id="batchImage" src="' + e(this.image) + '" alt="整张试卷" draggable="false">' +
           '<div id="batchOverlay" class="batch-overlay"></div>' +
@@ -103,6 +129,7 @@
         '<ul class="tips-list">' +
         '<li>整张卷子一次拍全、拍正，光线充足，避免阴影和反光。</li>' +
         '<li>每道题框一个矩形，把题干、选项和手写作答完整框进去，别框到相邻题目。</li>' +
+        '<li>框好后可拖动框移动位置，拖四角或四边调整大小；点「撤销上一框」可删掉刚框的题。</li>' +
         '<li>框选后 AI 会逐题识别题干、答案、错因与解析；生成后请到错题详情核对。</li>' +
         '<li>每张裁剪图会随错题一起保存，重做、练习和组卷打印时都会带上原题插图。</li>' +
         '</ul></div>'
@@ -171,9 +198,41 @@
       if (this.analyzing || !this.image) return
       const point = this.pointOf(event)
       if (!point) return
-      event.preventDefault()
-      this.dragging = true
-      this.draft = { x: point.x, y: point.y, w: 0, h: 0 }
+      const target = event.target
+      const handleEl = target.closest('[data-handle]')
+      const boxEl = target.closest('[data-box-index]')
+
+      // 拖手柄缩放已有框
+      if (handleEl && !this.draft) {
+        event.preventDefault()
+        const index = Number(handleEl.dataset.boxIndex)
+        this.selected = index
+        this.dragState = {
+          mode: 'resize',
+          index,
+          handle: handleEl.dataset.handle,
+          start: point,
+          original: Object.assign({}, this.boxes[index])
+        }
+      } else if (boxEl && !this.draft) {
+        // 拖框体移动位置
+        event.preventDefault()
+        const index = Number(boxEl.dataset.boxIndex)
+        this.selected = index
+        this.dragState = {
+          mode: 'move',
+          index,
+          start: point,
+          original: Object.assign({}, this.boxes[index])
+        }
+      } else {
+        // 空白处新建框
+        event.preventDefault()
+        this.dragState = { mode: 'new', start: point }
+        this.draft = { x: point.x, y: point.y, w: 0, h: 0 }
+        this.selected = -1
+      }
+
       const canvas = document.getElementById('batchCanvas')
       if (canvas && canvas.setPointerCapture) {
         try { canvas.setPointerCapture(event.pointerId) } catch (err) { /* 忽略 */ }
@@ -182,31 +241,50 @@
     },
 
     onPointerMove(event) {
-      if (!this.dragging || !this.draft) return
+      if (!this.dragState) return
       const point = this.pointOf(event)
       if (!point) return
       event.preventDefault()
-      this.draft = {
-        x: Math.min(this.draft.x, point.x),
-        y: Math.min(this.draft.y, point.y),
-        w: Math.abs(point.x - this.draft.x),
-        h: Math.abs(point.y - this.draft.y)
+      const state = this.dragState
+
+      if (state.mode === 'new') {
+        this.draft = {
+          x: Math.min(state.start.x, point.x),
+          y: Math.min(state.start.y, point.y),
+          w: Math.abs(point.x - state.start.x),
+          h: Math.abs(point.y - state.start.y)
+        }
+      } else {
+        const dx = point.x - state.start.x
+        const dy = point.y - state.start.y
+        const original = state.original
+        if (state.mode === 'move') {
+          this.boxes[state.index] = {
+            x: clamp(original.x + dx, 0, 1 - original.w),
+            y: clamp(original.y + dy, 0, 1 - original.h),
+            w: original.w,
+            h: original.h
+          }
+        } else if (state.mode === 'resize') {
+          this.boxes[state.index] = resizeBox(original, state.handle, dx, dy)
+        }
       }
       this.drawOverlay()
     },
 
     onPointerUp(event) {
-      if (!this.dragging || !this.draft) return
+      if (!this.dragState) return
       event.preventDefault()
-      this.dragging = false
-      const box = this.draft
-      this.draft = null
+      const state = this.dragState
+      this.dragState = null
       const canvas = document.getElementById('batchCanvas')
       if (canvas && canvas.releasePointerCapture) {
         try { canvas.releasePointerCapture(event.pointerId) } catch (err) { /* 忽略 */ }
       }
-      if (box.w >= 0.03 && box.h >= 0.03) {
-        this.boxes.push(box)
+      if (state.mode === 'new') {
+        const box = this.draft
+        this.draft = null
+        if (box.w >= MIN_BOX && box.h >= MIN_BOX) this.boxes.push(box)
       }
       this.paint()
     },
@@ -216,10 +294,21 @@
       if (!overlay) return
       const boxes = this.boxes.slice()
       if (this.draft && this.draft.w > 0 && this.draft.h > 0) boxes.push(this.draft)
-      overlay.innerHTML = boxes.map((b, index) =>
-        '<div class="batch-box' + (this.draft && index === boxes.length - 1 ? ' is-draft' : '') + '" style="' +
-        'left:' + (b.x * 100) + '%;top:' + (b.y * 100) + '%;width:' + (b.w * 100) + '%;height:' + (b.h * 100) + '%">' +
-        '<span class="batch-box-no">' + (index + 1) + '</span></div>').join('')
+      overlay.innerHTML = boxes.map((b, index) => {
+        const isDraft = !!(this.draft && index === boxes.length - 1)
+        const handles = isDraft
+          ? ''
+          : HANDLES.map((h) =>
+            '<span class="batch-handle batch-handle-' + h + '" data-handle="' + h +
+            '" data-box-index="' + index + '" aria-label="调整大小"></span>').join('')
+        return (
+          '<div class="batch-box' + (isDraft ? ' is-draft' : '') +
+          (this.selected === index ? ' is-selected' : '') +
+          '" data-box-index="' + index + '" style="' +
+          'left:' + (b.x * 100) + '%;top:' + (b.y * 100) + '%;width:' + (b.w * 100) + '%;height:' + (b.h * 100) + '%">' +
+          '<span class="batch-box-no">' + (index + 1) + '</span>' + handles + '</div>'
+        )
+      }).join('')
     },
 
     async onFile(event) {
