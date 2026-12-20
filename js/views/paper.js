@@ -274,7 +274,7 @@
         '<h1 class="page-title">组卷打印</h1>' +
         '<p class="page-sub">' +
         e(space.name) +
-        ' · 勾选错题合并成一张卷，打印出来重新做一遍；支持 A4 打印 / 存为 PDF，也可复制或下载文本卷。</p>' +
+        ' · 勾选错题合并成一张卷，打印出来重新做一遍；支持一键导出 PDF、A4 打印，也可复制或下载文本卷。</p>' +
         '</div></div>' +
 
         '<div class="card filter-card">' +
@@ -338,7 +338,7 @@
         '</button><div class="page-head-main"><h1 class="page-title">试卷预览</h1>' +
         '<p class="page-sub">共 ' +
         items.length +
-        ' 题 · 可直接打印或存为 PDF，也可以复制 / 下载文本卷</p></div></div>' +
+        ' 题 · 可直接导出 PDF、打印，也可以复制 / 下载文本卷</p></div></div>' +
 
         '<div class="card option-card no-print">' +
         '<div class="option-row">' +
@@ -364,11 +364,14 @@
         sheetHtml(items, s) +
 
         '<div class="action-panel no-print">' +
-        '<button type="button" class="btn btn-primary btn-block" data-act="print">' +
+        '<button type="button" class="btn btn-primary btn-block" data-act="export-pdf">' +
+        ui.icon('download', 16) +
+        '导出 PDF（直接下载）</button>' +
+        '<button type="button" class="btn btn-soft btn-block" data-act="print">' +
         ui.icon('printer', 16) +
-        '打印 / 存为 PDF（A4）</button>' +
+        '打印 / 系统另存为 PDF</button>' +
         '<div class="action-row">' +
-        '<button type="button" class="btn btn-soft" data-act="copy">' +
+        '<button type="button" class="btn btn-ghost" data-act="copy">' +
         ui.icon('copy', 15) +
         '复制文本卷</button>' +
         '<button type="button" class="btn btn-ghost" data-act="download">' +
@@ -379,7 +382,7 @@
         '</div>' +
 
         '<div class="notice no-print">' +
-        '<span>打印提示：在打印对话框中选择「另存为 PDF」或直接连接打印机；在手机浏览器中可通过「分享 → 打印」或保存为 PDF。含图题目在卷中以文字标注，不绘制图片。</span>' +
+        '<span>导出 PDF 会按 A4 版式直接下载文件，原题插图会一起导出；打印则调用系统打印对话框，可连接打印机或选择「另存为 PDF」。</span>' +
         '</div>'
       )
     },
@@ -438,6 +441,8 @@
             s.stage = 'select'
             this.paint()
             window.scrollTo(0, 0)
+          } else if (act === 'export-pdf') {
+            this.exportPdf()
           } else if (act === 'print') {
             window.print()
           } else if (act === 'copy') {
@@ -503,6 +508,77 @@
       ui.copy(text).then((ok) => {
         ui.toast(ok ? '文本卷已复制，可粘贴到电脑 Word / 微信打印' : '复制失败，请改用「下载 TXT」', ok ? undefined : 'err')
       })
+    },
+
+    async exportPdf() {
+      if (this.exporting) return
+      const sheet = document.getElementById('paperSheet')
+      if (!sheet) {
+        ui.toast('请先生成试卷', 'err')
+        return
+      }
+      const hasHtml2Canvas = typeof window.html2canvas === 'function'
+      const JsPDF = window.jspdf && window.jspdf.jsPDF
+      if (!hasHtml2Canvas || !JsPDF) {
+        ui.toast('PDF 组件未加载，已改用系统打印', 'err')
+        window.print()
+        return
+      }
+      this.exporting = true
+      const btn = document.querySelector('[data-act="export-pdf"]')
+      if (btn) {
+        btn.disabled = true
+        btn.textContent = '正在生成 PDF…'
+      }
+      ui.toast('正在生成 PDF，请稍候…')
+      try {
+        const canvas = await window.html2canvas(sheet, {
+          backgroundColor: '#ffffff',
+          scale: 2,
+          logging: false,
+          useCORS: true,
+          windowWidth: sheet.scrollWidth,
+          windowHeight: sheet.scrollHeight
+        })
+        const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+        const pageW = pdf.internal.pageSize.getWidth()
+        const pageH = pdf.internal.pageSize.getHeight()
+        const margin = 10
+        const contentW = pageW - margin * 2
+        const contentH = pageH - margin * 2
+        const pxPerMm = canvas.width / contentW
+        const slicePx = Math.max(1, Math.floor(contentH * pxPerMm))
+        let offsetY = 0
+        let pageIndex = 0
+        while (offsetY < canvas.height) {
+          const sliceH = Math.min(slicePx, canvas.height - offsetY)
+          const slice = document.createElement('canvas')
+          slice.width = canvas.width
+          slice.height = sliceH
+          const ctx = slice.getContext('2d')
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(0, 0, slice.width, slice.height)
+          ctx.drawImage(canvas, 0, offsetY, canvas.width, sliceH, 0, 0, canvas.width, sliceH)
+          if (pageIndex > 0) pdf.addPage()
+          pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', margin, margin, contentW, sliceH / pxPerMm)
+          offsetY += sliceH
+          pageIndex += 1
+        }
+        const rawName = (this.state.title.trim() || '错题重做卷').replace(/[\\/:*?"<>|]/g, '_')
+        const d = new Date()
+        const stamp =
+          d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
+        pdf.save(rawName + '-' + stamp + '.pdf')
+        ui.toast('PDF 已下载' + (pageIndex > 1 ? '（共 ' + pageIndex + ' 页）' : ''))
+      } catch (error) {
+        ui.toast('PDF 生成失败：' + ((error && error.message) || '未知错误'), 'err')
+      } finally {
+        this.exporting = false
+        if (btn && btn.isConnected) {
+          btn.disabled = false
+          btn.textContent = '导出 PDF（直接下载）'
+        }
+      }
     },
 
     downloadText() {
