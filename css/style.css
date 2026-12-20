@@ -4277,3 +4277,179 @@ button {
     page-break-before: always;
   }
 }
+
+.member-status {
+  margin-top: 16px;
+}
+
+.member-status-main {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.member-status-main > div {
+  background: var(--primary-soft);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.member-status-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.member-status-main b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.member-credits {
+  color: var(--primary);
+}
+
+.member-status-note {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.member-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.member-plan {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.member-plan.is-active {
+  border-color: var(--primary-line);
+}
+
+.member-plan.is-recommend {
+  border: 2px solid var(--primary);
+}
+
+.member-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.member-plan-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.member-price {
+  margin: 14px 0 10px;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.member-price small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.member-features {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  flex: 1;
+}
+
+.member-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.member-features svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: var(--green);
+}
+
+.member-ledger {
+  padding: 6px 16px;
+}
+
+.member-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 0.5px solid var(--line-soft);
+}
+
+.member-ledger-row:last-child {
+  border-bottom: 0;
+}
+
+.member-ledger-row b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.member-ledger-row small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.member-ledger-row > span {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.member-ledger-row .is-plus {
+  color: var(--green);
+}
+
+.member-ledger-row .is-minus {
+  color: var(--warm);
+}
+
+.member-faq {
+  display: grid;
+  gap: 16px;
+}
+
+.member-faq b {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.member-faq p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .member-status-main {
+    grid-template-columns: 1fr;
+  }
+
+  .member-plans {
+    grid-template-columns: 1fr;
+  }
+}

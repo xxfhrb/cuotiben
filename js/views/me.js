@@ -67,6 +67,7 @@
       const accounts = repo.listAccounts()
       const aiReady = ai.isConfigured()
       const aiCfg = repo.getAiConfig()
+      const member = repo.getMembership()
       const backend = store.info().backend
 
       let html =
@@ -116,6 +117,13 @@
         '<h2 class="group-title">学习工具</h2>' +
         '<div class="menu-group card">' +
         menuLink('#/paper', 'printer', '组卷打印', '错题合并成卷，打印重新做') +
+        menuLink(
+          '#/member',
+          'sparkle',
+          '会员中心',
+          '套餐、AI 额度与付费功能预览',
+          '<span class="status status-new">' + member.credits + ' 点额度</span>'
+        ) +
         '</div>' +
 
         '<h2 class="group-title">AI 与数据</h2>' +

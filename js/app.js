@@ -23,7 +23,8 @@
     me: 'me',
     stats: 'me',
     space: 'me',
-    ai: 'me'
+    ai: 'me',
+    member: 'me'
   }
 
   const TITLES = {
@@ -39,7 +40,8 @@
     me: '我的 · 知错本',
     stats: '学习统计 · 知错本',
     space: '协作空间 · 知错本',
-    ai: 'AI 模型设置 · 知错本'
+    ai: 'AI 模型设置 · 知错本',
+    member: '会员中心 · 知错本'
   }
 
   let currentView = null

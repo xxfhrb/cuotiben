@@ -22,6 +22,20 @@
     visionModel: ''
   }
 
+  const DEFAULT_MEMBERSHIP = {
+    plan: 'free',
+    planName: '免费体验',
+    credits: 3,
+    expiresAt: 0,
+    ledger: []
+  }
+
+  const DEMO_PLANS = {
+    pro: { plan: 'pro', planName: '错题会员（演示）', credits: 60, days: 30 },
+    pack20: { plan: 'pack20', planName: '20 次额度包（演示）', credits: 20, days: 0 },
+    pack70: { plan: 'pack70', planName: '70 次额度包（演示）', credits: 70, days: 0 }
+  }
+
   let db = null
 
   function now() {
@@ -46,8 +60,18 @@
       currentSpaceByAccount: {},
       mistakes: [],
       practices: [],
-      aiConfig: {}
+      aiConfig: {},
+      membership: Object.assign({}, DEFAULT_MEMBERSHIP, { ledger: [] })
     }
+  }
+
+  function ensureMembership() {
+    if (!db) return
+    if (!db.membership || typeof db.membership !== 'object') {
+      db.membership = Object.assign({}, DEFAULT_MEMBERSHIP, { ledger: [] })
+    }
+    if (!Array.isArray(db.membership.ledger)) db.membership.ledger = []
+    if (typeof db.membership.credits !== 'number') db.membership.credits = 3
   }
 
   function accountById(id) {
@@ -106,6 +130,7 @@
     const cached = store.load()
     if (cached && cached.version === DB_VERSION && Array.isArray(cached.accounts)) {
       db = cached
+      ensureMembership()
       return db
     }
     db = emptyDb()
@@ -697,6 +722,64 @@
     return getAiConfig()
   }
 
+  /* ---------------- 会员与额度（演示数据，未接支付） ---------------- */
+
+  function getMembership() {
+    load()
+    const m = db.membership
+    const expired = !!(m.expiresAt && m.expiresAt < now())
+    return {
+      plan: expired ? 'free' : m.plan,
+      planName: expired ? '免费体验' : (m.planName || '免费体验'),
+      credits: m.credits,
+      expiresAt: m.expiresAt || 0,
+      expiresText: m.expiresAt ? formatDateTime(m.expiresAt) : '长期有效',
+      active: !expired,
+      ledger: m.ledger.slice().reverse()
+    }
+  }
+
+  function grantDemoPlan(key) {
+    load()
+    const plan = DEMO_PLANS[key]
+    if (!plan) throw new Error('演示套餐不存在')
+    const m = db.membership
+    m.plan = plan.plan
+    m.planName = plan.planName
+    m.credits += plan.credits
+    if (plan.days) m.expiresAt = now() + plan.days * 24 * 3600 * 1000
+    m.ledger.push({
+      id: uid('cr'),
+      delta: plan.credits,
+      reason: plan.planName + '（演示）',
+      createdAt: now()
+    })
+    m.ledger = m.ledger.slice(-100)
+    persist()
+    return getMembership()
+  }
+
+  function useCredit(kind) {
+    load()
+    const m = db.membership
+    if (m.expiresAt && m.expiresAt < now()) {
+      m.plan = 'free'
+      m.planName = '免费体验'
+      m.expiresAt = 0
+    }
+    if (m.credits <= 0) return false
+    m.credits -= 1
+    m.ledger.push({
+      id: uid('cr'),
+      delta: -1,
+      reason: kind || 'AI 调用',
+      createdAt: now()
+    })
+    m.ledger = m.ledger.slice(-100)
+    persist()
+    return true
+  }
+
   /* ---------------- 备份与迁移 ---------------- */
 
   function exportAll() {
@@ -725,8 +808,10 @@
       currentSpaceByAccount: parsed.currentSpaceByAccount || {},
       mistakes: parsed.mistakes,
       practices: parsed.practices,
-      aiConfig: parsed.aiConfig || {}
+      aiConfig: parsed.aiConfig || {},
+      membership: parsed.membership || Object.assign({}, DEFAULT_MEMBERSHIP, { ledger: [] })
     }
+    ensureMembership()
     if (!accountById(db.currentAccountId)) db.currentAccountId = db.accounts[0].id
     bootstrap()
     return true
@@ -761,6 +846,9 @@
     getStats,
     getAiConfig,
     saveAiConfig,
+    getMembership,
+    grantDemoPlan,
+    useCredit,
     exportAll,
     importAll,
     decorate
