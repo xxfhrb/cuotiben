@@ -57,7 +57,7 @@
       const selectHtml = this.image
         ? '<div class="batch-stage">' +
           '<div class="batch-stage-hint">' + ui.icon('info', 14) +
-          '<span>空白处拖动框出题目；框好后可拖动框本身移动位置，拖四角/四边调整大小。手机上用手指操作即可。</span></div>' +
+          '<span>在空白处拖动框出题目（想加第二、第三框，请在框外的空白处拖）；框好后：拖四角斜向缩放、拖四边上下左右缩放、拖框中间移动位置。手机上用手指操作即可。</span></div>' +
           '<div id="batchCanvas" class="batch-canvas">' +
           '<img id="batchImage" src="' + e(this.image) + '" alt="整张试卷" draggable="false">' +
           '<div id="batchOverlay" class="batch-overlay"></div>' +
@@ -129,7 +129,7 @@
         '<ul class="tips-list">' +
         '<li>整张卷子一次拍全、拍正，光线充足，避免阴影和反光。</li>' +
         '<li>每道题框一个矩形，把题干、选项和手写作答完整框进去，别框到相邻题目。</li>' +
-        '<li>框好后可拖动框移动位置，拖四角或四边调整大小；点「撤销上一框」可删掉刚框的题。</li>' +
+        '<li>拖框中间可整体移动（不缩放）；拖四角沿斜向缩放，拖四边沿水平/垂直缩放；只有拖框外空白处才会新建下一框。</li>' +
         '<li>框选后 AI 会逐题识别题干、答案、错因与解析；生成后请到错题详情核对。</li>' +
         '<li>每张裁剪图会随错题一起保存，重做、练习和组卷打印时都会带上原题插图。</li>' +
         '</ul></div>'
