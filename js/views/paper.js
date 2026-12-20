@@ -4,7 +4,7 @@
   CTB.views = CTB.views || {}
   CTB.paperUtil = CTB.paperUtil || {}
 
-  const ERROR_OPTIONS = ['不限'].concat(C.ERROR_TYPE_NAMES)
+  const ERROR_OPTIONS = ['不限'].concat(C.ERROR_TYPE_NAMES, C.ALL_LOSS_REASONS)
 
   function spaceLineCount(item, leaveSpace) {
     if (!leaveSpace || !item) return 0

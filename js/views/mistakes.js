@@ -84,7 +84,7 @@
     const typeOptions = ['全部'].concat(C.TYPES)
       .map((t) => '<option value="' + e(t) + '"' + (state.type === t ? ' selected' : '') + '>' + e(t) + '</option>')
       .join('')
-    const errorOptions = ['不限'].concat(C.ERROR_TYPE_NAMES)
+    const errorOptions = ['不限'].concat(C.ERROR_TYPE_NAMES, C.ALL_LOSS_REASONS)
       .map((t) => '<option value="' + e(t) + '"' + (state.errorType === t ? ' selected' : '') + '>' + e(t) + '</option>')
       .join('')
     const rangeOptions = C.RANGE_OPTIONS.map(

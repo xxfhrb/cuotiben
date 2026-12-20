@@ -5,11 +5,11 @@
     SUBJECTS,
     SUBJECT_NAMES,
     TYPES,
-    ERROR_TYPES,
-    ERROR_TYPE_NAMES,
     subjectMeta,
     errorMeta,
-    statusLabel
+    statusLabel,
+    isValidErrorType,
+    matchLossReason
   } = CTB.constants
   const { buildSeedMistakes } = CTB.seed
 
@@ -369,7 +369,11 @@
   function saveMistakeFields(target, payload) {
     const subject = payload.subject && SUBJECT_NAMES.indexOf(payload.subject) !== -1 ? payload.subject : '其他'
     const type = TYPES.indexOf(payload.type) !== -1 ? payload.type : '解答'
-    const errorType = ERROR_TYPE_NAMES.indexOf(payload.errorType) !== -1 ? payload.errorType : '其他'
+    const rawErrorType = String(payload.errorType || '').trim()
+    // 失分自查表原文合法保存；近似措辞统一转成原文，兼容旧通用错因
+    const errorType = isValidErrorType(rawErrorType)
+      ? rawErrorType
+      : (matchLossReason(rawErrorType, subject) || '其他')
     target.subject = subject
     target.type = type
     target.errorType = errorType
@@ -619,14 +623,17 @@
       pct: total > 0 ? Math.round((subjectCount[s.name] / total) * 100) : 0
     }))
 
-    const byError = ERROR_TYPES.filter((e) => errorCount[e.name])
-      .map((e) => ({
-        name: e.name,
-        color: e.color,
-        bg: e.bg,
-        count: errorCount[e.name],
-        pct: total > 0 ? Math.round((errorCount[e.name] / total) * 100) : 0
-      }))
+    const byError = Object.keys(errorCount)
+      .map((name) => {
+        const meta = errorMeta(name)
+        return {
+          name,
+          color: meta.color,
+          bg: meta.bg,
+          count: errorCount[name],
+          pct: total > 0 ? Math.round((errorCount[name] / total) * 100) : 0
+        }
+      })
       .sort((a, b) => b.count - a.count)
 
     const practices = db.practices.filter((p) => p.accountId === account.id && p.spaceId === space.id)

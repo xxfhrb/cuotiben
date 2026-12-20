@@ -4,7 +4,7 @@
   CTB.views = CTB.views || {}
 
   const SUBJECT_TABS = [{ name: '全部' }].concat(C.SUBJECTS.map((item) => ({ name: item.name })))
-  const ERROR_OPTIONS = ['不限'].concat(C.ERROR_TYPE_NAMES)
+  const ERROR_OPTIONS = ['不限'].concat(C.ERROR_TYPE_NAMES, C.ALL_LOSS_REASONS)
   const COUNTS = [5, 10, 15, 20]
   const MODE_LABELS = { random: '随机练习', single: '单题重做', ai: 'AI 同类题' }
 

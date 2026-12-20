@@ -62,7 +62,7 @@
         const f = this.form
         if (draft.subject && C.SUBJECT_NAMES.indexOf(draft.subject) !== -1) f.subject = draft.subject
         if (draft.type && C.TYPES.indexOf(draft.type) !== -1) f.type = draft.type
-        if (draft.errorType && C.ERROR_TYPE_NAMES.indexOf(draft.errorType) !== -1) f.errorType = draft.errorType
+        if (draft.errorType && C.isValidErrorType(draft.errorType)) f.errorType = draft.errorType
         f.knowledge = draft.knowledge || ''
         f.stem = draft.stem || ''
         f.optionsText = Array.isArray(draft.options) ? draft.options.join('\n') : draft.options || ''
@@ -185,8 +185,8 @@
         '<div class="form-section"><div class="field-label">题型</div><div class="chips">' +
         chipGroup(C.TYPES, f.type, 'pick-type') +
         '</div></div>' +
-        '<div class="form-section"><div class="field-label">错因类型</div><div class="chips">' +
-        chipGroup(C.ERROR_TYPE_NAMES, f.errorType, 'pick-error') +
+        '<div class="form-section"><div class="field-label">错因类型 <small>优先使用失分自查表原文</small></div><div class="chips">' +
+        chipGroup(C.errorChoicesOf(f.subject), f.errorType, 'pick-error') +
         '</div></div>' +
         '<div class="divider"></div>' +
         '<div class="form-grid">' +
@@ -293,7 +293,12 @@
           if (act === 'cancel') {
             this.cancel()
           } else if (act === 'pick-subject') {
-            this.form.subject = target.dataset.value
+            const next = target.dataset.value
+            const options = C.errorChoicesOf(next)
+            if (options.indexOf(this.form.errorType) === -1 && C.isLossReason(this.form.errorType)) {
+              this.form.errorType = options[0]
+            }
+            this.form.subject = next
             this.rerender()
           } else if (act === 'pick-type') {
             this.form.type = target.dataset.value
@@ -393,7 +398,10 @@
         if (result.causeAnalysis) f.causeAnalysis = result.causeAnalysis
         if (result.suggestion) f.suggestion = result.suggestion
         this.aiLoading = false
-        this.aiHint = 'AI 已从「' + result.angleKey + '」视角补全解析与错因，请核对后保存。'
+        this.aiHint =
+          'AI 已从「' + result.angleKey + '」视角补全解析与错因' +
+          (C.isLossReason(result.errorType) ? '（错因按失分自查表原文填入）' : '') +
+          '，请核对后保存。'
         this.rerender()
       } catch (error) {
         if (!this.alive) return

@@ -1,6 +1,13 @@
 (function (CTB) {
   const repo = CTB.repo
-  const { SUBJECT_NAMES, TYPES, ERROR_TYPE_NAMES, ANGLES } = CTB.constants
+  const {
+    SUBJECT_NAMES,
+    TYPES,
+    ERROR_TYPE_NAMES,
+    ANGLES,
+    matchLossReason,
+    lossReasonPromptText
+  } = CTB.constants
   const { shuffle } = CTB.format
 
   const SYSTEM_PROMPT =
@@ -186,12 +193,28 @@
     return fallback
   }
 
+  // 失分原因原文库：AI 只能从对应学科清单中原样选填，不允许改写或概括
+  function errorTypeRule(subject) {
+    if (subject && lossReasonPromptText(subject)) {
+      return (
+        'errorType：必须从下面「' + subject + '失分原因原文清单」中选出与本题最贴近的一条，并原样填入；不得改写、概括、翻译或新增文字。\n' +
+        lossReasonPromptText(subject) + '\n'
+      )
+    }
+    return (
+      'errorType：先判断 subject，再从下面对应学科的「失分原因原文清单」中选出与本题最贴近的一条，并原样填入；不得改写、概括、翻译或新增文字；若 subject 为「其他」，errorType 填「其他」。\n' +
+      lossReasonPromptText() + '\n'
+    )
+  }
+
   function normalizeQuestionResult(raw, fallback) {
     const base = fallback || {}
     const data = raw && typeof raw === 'object' ? raw : {}
     const subject = pickFrom(data.subject, SUBJECT_NAMES, base.subject || '其他')
     const type = pickFrom(data.type, TYPES, base.type || '解答')
-    const errorType = pickFrom(data.errorType, ERROR_TYPE_NAMES, base.errorType || '其他')
+    const rawErrorType = data.errorType !== undefined ? data.errorType : base.errorType
+    // 近似措辞统一规整为自查表原文；原文与既有通用错因保持原样
+    const errorType = matchLossReason(rawErrorType, subject) || pickFrom(rawErrorType, ERROR_TYPE_NAMES, base.errorType || '其他')
     return {
       subject,
       type,
@@ -232,7 +255,7 @@
       '请识别这张图片中的题目，并完成错因分析。返回 JSON，字段如下：\n' +
       'subject：学科，必须是 ' + SUBJECT_NAMES.join('、') + ' 之一；\n' +
       'type：题型，必须是 ' + TYPES.join('、') + ' 之一；\n' +
-      'errorType：错因类型，必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      errorTypeRule() +
       'knowledge：知识点（简短，如“二次函数 · 单调性”）；\n' +
       'stem：完整题干（可包含选项则把选项单独放进 options）；\n' +
       'options：选项数组，如 ["A. ...","B. ..."]，没有填空数组；\n' +
@@ -278,13 +301,13 @@
     const model = cfg.visionModel || cfg.model
     const prompt =
       '请批改这张试卷照片，逐题判断学生作答是否正确，并把每一道题都框出来。\n' +
-      '返回 JSON：{ "items": [ { "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.08, "isWrong": true, "subject": "数学", "type": "单选", "errorType": "计算粗心", "knowledge": "知识点", "stem": "完整题干", "options": ["A. ..."], "myAnswer": "学生作答", "answer": "正确答案", "analysis": "详细解析", "steps": ["步骤"], "causeAnalysis": "错因", "suggestion": "建议", "figureBox": null } ] }。\n' +
+      '返回 JSON：{ "items": [ { "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.08, "isWrong": true, "subject": "数学", "type": "单选", "errorType": "计算失误（符号、去括号、分式运算）", "knowledge": "知识点", "stem": "完整题干", "options": ["A. ..."], "myAnswer": "学生作答", "answer": "正确答案", "analysis": "详细解析", "steps": ["步骤"], "causeAnalysis": "错因", "suggestion": "建议", "figureBox": null } ] }。\n' +
       '字段说明：\n' +
       'x、y、w、h 是 0~1 的小数，表示该题相对整张图片的位置和大小（左上角 x/y，宽 w、高 h）；\n' +
       'isWrong：该题学生作答是否错误（true 错误 / false 正确）；\n' +
       'subject 必须是 ' + SUBJECT_NAMES.join('、') + ' 之一；\n' +
       'type 必须是 ' + TYPES.join('、') + ' 之一；\n' +
-      'errorType 必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      errorTypeRule() +
       'figureBox：若原题带印刷插图/图形（不含手写作答），给出插图矩形 {"x":0.1,"y":0.2,"w":0.4,"h":0.3}（0~1），否则 null。\n' +
       '只输出 JSON，不要输出 Markdown 代码块或任何多余说明。'
     const content = [
@@ -332,7 +355,7 @@
     const prompt =
       '请以「' + angle.key + '」为主要视角（' + angle.text + '），诊断下面这道错题。\n' +
       '返回 JSON，字段：\n' +
-      'errorType：错因类型，必须是 ' + ERROR_TYPE_NAMES.join('、') + ' 之一；\n' +
+      errorTypeRule(payload.subject) +
       'knowledge：知识点；\n' +
       'causeAnalysis：结合学生作答的错因分析（2-4 句，具体、不空泛）；\n' +
       'analysis：正确、清晰的解题解析；\n' +
