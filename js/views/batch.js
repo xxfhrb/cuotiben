@@ -36,6 +36,7 @@
       this.draft = null        // 正在拖拽中的框 { x, y, w, h }
       this.dragState = null    // { mode: 'new'|'move'|'resize', index, handle, start, original }
       this.selected = -1
+      this.detectBusy = false  // AI 自动识别标记题中
       this.analyzing = false
       this.progress = ''       // 进度文案
       this.done = null         // 完成结果 { ok, fail, items }
@@ -45,6 +46,11 @@
 
     template() {
       const aiReady = ai.isConfigured()
+
+      // 用户指定的固定提示：告诉学生先在题号前划圈，AI 即可直接识别
+      const markHint =
+        '<p class="batch-mark-hint">' + ui.icon('info', 13) +
+        '<span>需要改错的试题，请用笔在题号前划圈，将直接识别。</span></p>'
 
       const uploadHtml = this.image
         ? ''
@@ -63,6 +69,8 @@
           '<div id="batchOverlay" class="batch-overlay"></div>' +
           '</div>' +
           '<div class="batch-tools">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-act="detect"' + (this.detectBusy || this.analyzing ? ' disabled' : '') + '>' +
+          ui.icon('sparkle', 15) + (this.detectBusy ? '正在识别标记…' : 'AI 识别错标记并框选') + '</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="pick">' + ui.icon('image', 15) + '更换试卷</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="undo"' + (this.boxes.length ? '' : ' disabled') + '>撤销上一框</button>' +
           '<button type="button" class="btn btn-danger btn-sm" data-act="clear"' + (this.boxes.length ? '' : ' disabled') + '>清空框选</button>' +
@@ -113,7 +121,7 @@
 
         '<div class="card batch-card">' +
         '<input id="batchFile" type="file" accept="image/*" capture="environment" class="visually-hidden">' +
-        uploadHtml + selectHtml + progressHtml + actionsHtml +
+        markHint + uploadHtml + selectHtml + progressHtml + actionsHtml +
         (this.errorMsg ? '<div class="error-box">' + e(this.errorMsg) + '</div>' : '') +
         '</div>' +
 
@@ -160,6 +168,8 @@
           if (this.analyzing || !this.boxes.length) return
           this.boxes = []
           this.paint()
+        } else if (act === 'detect') {
+          this.detectMarked()
         } else if (act === 'analyze') {
           this.analyze()
         } else if (act === 'manual') {
@@ -332,6 +342,46 @@
         img.src = dataUrl
       } catch (error) {
         ui.toast((error && error.message) || '图片处理失败', 'err')
+      }
+    },
+
+    // AI 自动识别试卷上打了叉 / 题号前画圈的题目，直接生成框选
+    async detectMarked() {
+      if (this.detectBusy || this.analyzing || !this.image) return
+      if (!ai.isConfigured()) {
+        const go = await ui.confirm({
+          title: '尚未配置 AI 模型',
+          message: '自动识别错标记需要填写模型接口与密钥（支持识图模型），密钥只保存在本机浏览器。你也可以直接在图片上手动框选。',
+          okText: '去设置',
+          cancelText: '先手动框'
+        })
+        if (!this.alive) return
+        if (go) CTB.app.navigate('/ai')
+        return
+      }
+
+      this.detectBusy = true
+      this.errorMsg = ''
+      this.paint()
+      try {
+        const boxes = await ai.detectMarkedAreas(this.image)
+        if (!this.alive) return
+        if (!boxes.length) {
+          ui.toast('没有识别到错标记，请在题号前画圈或在题目上打叉后再试，也可以手动框选', 'err')
+        } else {
+          this.boxes = boxes.slice(0, 30)
+          this.selected = -1
+          ui.toast('已自动框出 ' + this.boxes.length + ' 道标记题，可再调整或手动补框')
+        }
+      } catch (error) {
+        if (!this.alive) return
+        this.errorMsg = (error && error.message) || '识别失败，请重试'
+        ui.toast(this.errorMsg, 'err')
+      } finally {
+        if (this.alive) {
+          this.detectBusy = false
+          this.paint()
+        }
       }
     },
 

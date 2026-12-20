@@ -3992,6 +3992,20 @@ button {
   background: var(--warm, #D2553B);
 }
 
+.batch-mark-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(210, 85, 59, 0.08);
+  color: var(--warm, #D2553B);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.batch-mark-hint svg { flex: 0 0 auto; margin-top: 1px; }
+
 .batch-tools {
   display: flex;
   flex-wrap: wrap;

@@ -345,6 +345,78 @@
     return items.slice(0, n)
   }
 
+  // 把模型返回的矩形框规整为 0~1 的比例坐标；兼容常见字段名与 0~1000 的像素/千分比坐标
+  function normalizeBoxes(raw) {
+    let list = []
+    if (Array.isArray(raw)) list = raw
+    else if (raw && typeof raw === 'object') {
+      list = raw.boxes || raw.items || raw.regions || raw.results || []
+    }
+    if (!Array.isArray(list)) return []
+    const num = (v, scale) => {
+      const n = Number(v)
+      if (!isFinite(n)) return null
+      return scale === 1000 ? n / 1000 : n
+    }
+    const result = []
+    list.forEach((item) => {
+      if (!item || typeof item !== 'object') return
+      let x, y, w, h
+      if (Array.isArray(item)) {
+        x = num(item[0]); y = num(item[1]); w = num(item[2]); h = num(item[3])
+      } else {
+        // 千分比坐标：任一数值明显大于 1 时按比例换算
+        const vals = [item.x, item.y, item.w, item.h, item.x1, item.y1, item.x2, item.y2]
+        const scale = vals.some((v) => Number(v) > 1.5) ? 1000 : 1
+        if (item.x !== undefined && item.y !== undefined && item.w !== undefined && item.h !== undefined) {
+          x = num(item.x, scale); y = num(item.y, scale); w = num(item.w, scale); h = num(item.h, scale)
+        } else if (item.x1 !== undefined && item.y1 !== undefined && item.x2 !== undefined && item.y2 !== undefined) {
+          x = num(item.x1, scale); y = num(item.y1, scale)
+          w = num(item.x2, scale) - x; h = num(item.y2, scale) - y
+        } else if (item.left !== undefined && item.top !== undefined && item.width !== undefined && item.height !== undefined) {
+          x = num(item.left, scale); y = num(item.top, scale); w = num(item.width, scale); h = num(item.height, scale)
+        }
+      }
+      if ([x, y, w, h].some((v) => v === null || !isFinite(v))) return
+      // 统一裁剪到图片范围内
+      x = Math.min(1, Math.max(0, x))
+      y = Math.min(1, Math.max(0, y))
+      w = Math.min(1 - x, Math.max(0, w))
+      h = Math.min(1 - y, Math.max(0, h))
+      if (w >= 0.02 && h >= 0.02) result.push({ x, y, w, h })
+    })
+    return result
+  }
+
+  // 识别整张批改试卷上「打了叉」或「题号前画圈」的题目，返回每个题目的归一化框
+  async function detectMarkedAreas(imageDataUrl) {
+    const cfg = requireConfig()
+    if (!imageDataUrl) throw new Error('请先选择试卷图片')
+    let url = String(imageDataUrl)
+    if (url.indexOf('data:') !== 0) url = 'data:image/jpeg;base64,' + url
+    const model = cfg.visionModel || cfg.model
+    const prompt =
+      '请仔细观察这张批改过的试卷照片，找出所有「需要改错的题目」。需要框选的题目有两类：\n' +
+      '1) 被老师用笔打了叉（× 或 ✗）判错的题目；\n' +
+      '2) 在题号前面被用笔画了圈（○ 圆圈）标记的题目。\n' +
+      '请为每一道这样的题目给出一个矩形框，完整覆盖该题的题干、选项和手写作答区域，但不要框进相邻的其他题目。\n' +
+      '只输出 JSON，格式：{ "boxes": [ { "x": 0.1, "y": 0.2, "w": 0.5, "h": 0.08 } ] }。\n' +
+      '其中 x、y、w、h 都是 0~1 之间的小数，表示相对整张图片宽高的比例：x、y 是框的左上角坐标，w、h 是框的宽和高。\n' +
+      '如果没有找到任何被标记的题目，返回 { "boxes": [] }。不要输出 Markdown 代码块或任何多余说明。'
+    const content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url } }
+    ]
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content }
+      ],
+      { model, temperature: 0.2 }
+    )
+    return normalizeBoxes(extractJson(text))
+  }
+
   async function testConnection() {
     const cfg = requireConfig()
     const text = await chat(
@@ -363,6 +435,7 @@
     getConfig,
     isConfigured,
     identifyImage,
+    detectMarkedAreas,
     diagnose,
     explain,
     generateSimilar,
