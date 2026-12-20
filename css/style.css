@@ -3919,6 +3919,10 @@ button {
   border: 2px solid var(--primary, #2F5D9E);
   background: rgba(47, 93, 158, 0.12);
   border-radius: 3px;
+  /* overlay 是 pointer-events:none，这里必须恢复，否则真实鼠标穿透到画布，
+     永远无法拖动框体/手柄；四个方向箭头表示可整体移动 */
+  pointer-events: auto;
+  cursor: move;
 }
 
 .batch-box.is-selected {
@@ -3941,17 +3945,26 @@ button {
   background: #fff;
   border: 2px solid var(--primary, #2F5D9E);
   border-radius: 3px;
-  z-index: 2;
+  z-index: 3;
+  /* 关键：恢复命中，让鼠标能抓住手柄；光标形状按方向区分 */
+  pointer-events: auto;
 }
 
-.batch-handle-nw { left: -8px; top: -8px; cursor: nwse-resize; }
-.batch-handle-n  { left: 50%; top: -8px; transform: translateX(-50%); cursor: ns-resize; }
-.batch-handle-ne { right: -8px; top: -8px; cursor: nesw-resize; }
-.batch-handle-e  { right: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
-.batch-handle-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
-.batch-handle-s  { left: 50%; bottom: -8px; transform: translateX(-50%); cursor: ns-resize; }
-.batch-handle-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
-.batch-handle-w  { left: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+/* 四角手柄：斜向缩放（双向箭头） */
+.batch-handle-nw, .batch-handle-se { cursor: nwse-resize; }
+.batch-handle-ne, .batch-handle-sw { cursor: nesw-resize; }
+/* 四边手柄：水平/垂直缩放（双向箭头） */
+.batch-handle-n, .batch-handle-s { cursor: ns-resize; }
+.batch-handle-e, .batch-handle-w { cursor: ew-resize; }
+
+.batch-handle-nw { left: -8px; top: -8px; }
+.batch-handle-n  { left: 50%; top: -8px; transform: translateX(-50%); }
+.batch-handle-ne { right: -8px; top: -8px; }
+.batch-handle-e  { right: -8px; top: 50%; transform: translateY(-50%); }
+.batch-handle-se { right: -8px; bottom: -8px; }
+.batch-handle-s  { left: 50%; bottom: -8px; transform: translateX(-50%); }
+.batch-handle-sw { left: -8px; bottom: -8px; }
+.batch-handle-w  { left: -8px; top: 50%; transform: translateY(-50%); }
 
 .batch-box.is-selected .batch-handle {
   border-color: var(--warm, #D2553B);
