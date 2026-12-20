@@ -504,6 +504,34 @@
     return normalizeBoxes(extractJson(text))
   }
 
+  // 从已有作答照片中定位印刷原题插图（电路图/几何图/函数图/表格等），排除手写答案与批改符号
+  async function locateFigure(imageDataUrl) {
+    const cfg = requireConfig()
+    if (!imageDataUrl) throw new Error('请先选择题目图片')
+    let url = String(imageDataUrl)
+    if (url.indexOf('data:') !== 0) url = 'data:image/jpeg;base64,' + url
+    const model = cfg.visionModel || cfg.model
+    const prompt =
+      '请从这张题目照片中找出印刷的原题插图/图形/图表（例如几何图、电路图、函数图像、表格、实验装置图），只框出插图本身。\n' +
+      '不要框题干文字、选项文字、学生手写作答、打叉、画圈、勾画、批改符号；也不要把整道题或整页照片当作插图。\n' +
+      '若有多块相邻插图，请给出一个能完整覆盖这些插图的最小矩形。\n' +
+      '返回 JSON：{"figureBox":{"x":0.1,"y":0.2,"w":0.4,"h":0.3}}；x/y/w/h 是 0~1 比例，左上角为原点。没有印刷插图则返回 {"figureBox":null}。\n' +
+      '只输出 JSON，不要 Markdown 代码块或多余说明。'
+    const content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url } }
+    ]
+    const text = await chat(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content }
+      ],
+      { model, temperature: 0.2 }
+    )
+    const data = extractJson(text)
+    return firstBox(data.figureBox || data.box || (data.boxes && data.boxes[0]) || null)
+  }
+
   // 根据多选错题批量生成同类题卷（每道错题出 1 道同类变式题）
   async function generateSimilarPaper(items) {
     requireConfig()
@@ -587,6 +615,7 @@
     isConfigured,
     identifyImage,
     detectMarkedAreas,
+    locateFigure,
     gradePaper,
     diagnose,
     explain,

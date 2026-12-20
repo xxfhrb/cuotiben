@@ -35,6 +35,8 @@
       this.session = session && session.items && session.items.length ? session : null
       this.index = 0
       this.current = this.session ? Object.assign({}, this.session.items[0]) : null
+      this.figureLoading = false
+      this.syncFigureLoading()
       this.selected = []
       this.userAnswer = ''
       this.revealed = false
@@ -45,6 +47,15 @@
       this.records = []
       this.saved = false
       this.scrollToAnswer = false
+    },
+
+    syncFigureLoading() {
+      this.figureLoading = !!(
+        this.current &&
+        !this.current.figureImage &&
+        this.current.image &&
+        ai.isConfigured()
+      )
     },
 
     templateEmpty() {
@@ -239,7 +250,9 @@
         e(current.stem) +
         '</p>' +
         // 练习只显示原题插图（不含手写作答）；绝不展示带作答的整图
-        (current.figureImage ? '<div class="q-image"><img src="' + e(current.figureImage) + '" alt="原题插图"></div>' : '') +
+        (current.figureImage
+          ? '<div class="q-image"><img src="' + e(current.figureImage) + '" alt="原题插图"></div>'
+          : (this.figureLoading ? '<p class="q-figure-hint">正在自动提取原题插图…</p>' : '')) +
         choicesHtml +
         inputHtml +
         '</div>' +
@@ -297,6 +310,19 @@
         this.scrollToAnswer = false
         const block = document.getElementById('answerBlock')
         if (block) block.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+      if (this.session && !this.finished && CTB.app.ensureSessionFigures) {
+        const session = this.session
+        const wasLoading = this.figureLoading
+        CTB.app.ensureSessionFigures(session).then((changed) => {
+          if (!this.alive || this.finished) return
+          this.figureLoading = false
+          if (changed) {
+            const updated = session.items[this.index]
+            if (updated) this.current = Object.assign({}, updated)
+          }
+          if (changed || wasLoading) this.rerender()
+        })
       }
     },
 
@@ -402,6 +428,7 @@
       }
       this.index += 1
       this.current = Object.assign({}, this.session.items[this.index])
+      this.syncFigureLoading()
       this.selected = []
       this.userAnswer = ''
       this.revealed = false

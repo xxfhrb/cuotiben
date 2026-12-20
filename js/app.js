@@ -44,6 +44,7 @@
 
   let currentView = null
   let currentName = ''
+  const figurePending = {}
 
   function parseHash() {
     const raw = (window.location.hash || '#/home').replace(/^#\/?/, '')
@@ -115,6 +116,50 @@
     }
   }
 
+  // 老错题可能只有含作答的整图，没有干净插图：自动定位印刷插图并裁剪缓存
+  function ensureFigure(item) {
+    if (!item || item.figureImage || !item.image || item.__figureChecked) return Promise.resolve(null)
+    if (!ai.isConfigured()) return Promise.resolve(null)
+    item.__figureChecked = true
+    const key = String(item.id || item.image.slice(0, 120))
+    if (figurePending[key]) return figurePending[key]
+    const task = (async () => {
+      const box = await ai.locateFigure(item.image)
+      if (!box) return null
+      const cropped = await ui.cropFigure(item.image, box, { maxSide: 1280, quality: 0.72 })
+      if (!cropped) return null
+      if (item.id) {
+        try {
+          repo.updateMistake(item.id, { figureImage: cropped })
+        } catch (error) {
+          // 练习会话内仍可用裁剪结果，保存失败不影响本次做题
+        }
+      }
+      item.figureImage = cropped
+      item.image = ''
+      item.hasFigure = true
+      item.hasImage = false
+      return cropped
+    })()
+      .catch(() => null)
+      .then((result) => {
+        delete figurePending[key]
+        return result
+      })
+    figurePending[key] = task
+    return task
+  }
+
+  async function ensureSessionFigures(session) {
+    if (!session || !Array.isArray(session.items)) return false
+    let changed = false
+    for (const item of session.items) {
+      const figure = await ensureFigure(item)
+      if (figure) changed = true
+    }
+    return changed
+  }
+
   function startSession(session) {
     state.runSession = session
     navigate('/run')
@@ -145,6 +190,8 @@
     navigate,
     back,
     startSession,
+    ensureFigure,
+    ensureSessionFigures,
     refreshChrome,
     render,
     get currentName() {
